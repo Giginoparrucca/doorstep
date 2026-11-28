@@ -2220,7 +2220,7 @@ function renderDeepDive() {
   const userStats = {};
   allEvents.forEach(e => {
     const u = e.user_email || 'unknown';
-    if (!userStats[u]) userStats[u] = { sessions: new Set(), events: 0, logins: 0, saves: 0, exports: 0, bookings: 0, firstSeen: e.created_at, lastSeen: e.created_at };
+    if (!userStats[u]) userStats[u] = { sessions: new Set(), events: 0, logins: 0, saves: 0, exports: 0, bookings: 0, firstSeen: e.created_at, lastSeen: null };
     userStats[u].events++;
     if (e.session_id) userStats[u].sessions.add(e.session_id);
     if (e.event_type === 'login' || e.event_type === 'session_start') userStats[u].logins++;
@@ -2228,7 +2228,8 @@ function renderDeepDive() {
     if (e.event_type.startsWith('export_')) userStats[u].exports++;
     if (e.event_type === 'generate_booking') userStats[u].bookings++;
     if (e.created_at < userStats[u].firstSeen) userStats[u].firstSeen = e.created_at;
-    if (e.created_at > userStats[u].lastSeen) userStats[u].lastSeen = e.created_at;
+    // «session_end» is a tab closing (possibly days later), not a visit (28 Nov 2026).
+    if (e.event_type !== 'session_end' && (!userStats[u].lastSeen || e.created_at > userStats[u].lastSeen)) userStats[u].lastSeen = e.created_at;
   });
 
   // Daily activity chart (simple text sparkline)
@@ -2247,7 +2248,7 @@ function renderDeepDive() {
         <div style="flex:1;">
           <div style="font-size:1.05rem;font-weight:600;color:var(--ink);">${selectedUser}</div>
           <div style="font-size:0.78rem;color:var(--ink-soft);margin-top:2px;">
-            ${us ? `First seen: ${new Date(us.firstSeen).toLocaleDateString()} · Last active: ${new Date(us.lastSeen).toLocaleString()}` : ''}
+            ${us ? `First seen: ${new Date(us.firstSeen).toLocaleDateString()} · Last active: ${us.lastSeen ? new Date(us.lastSeen).toLocaleString() : '—'}` : ''}
           </div>
         </div>
         <button class="refresh-btn" onclick="document.getElementById('userFilter').value='all';renderView();" style="background:var(--cream-3);color:var(--ink);">← All Users</button>
@@ -3295,14 +3296,15 @@ function renderOpsTab() {
   const userStats = {};
   allEvents.forEach(e => {
     const u = e.user_email; if (!u) return;
-    if (!userStats[u]) userStats[u] = { sessions: new Set(), events: 0, saves: 0, exports: 0, bookings: 0, firstSeen: e.created_at, lastSeen: e.created_at };
+    if (!userStats[u]) userStats[u] = { sessions: new Set(), events: 0, saves: 0, exports: 0, bookings: 0, firstSeen: e.created_at, lastSeen: null };
     userStats[u].events++;
     if (e.session_id) userStats[u].sessions.add(e.session_id);
     if (String(e.event_type || '').startsWith('save_'))   userStats[u].saves++;
     if (String(e.event_type || '').startsWith('export_')) userStats[u].exports++;
     if (e.event_type === 'generate_booking') userStats[u].bookings++;
     if (e.created_at < userStats[u].firstSeen) userStats[u].firstSeen = e.created_at;
-    if (e.created_at > userStats[u].lastSeen)  userStats[u].lastSeen  = e.created_at;
+    // «session_end» is a tab closing (possibly days later), not a visit (28 Nov 2026).
+    if (e.event_type !== 'session_end' && (!userStats[u].lastSeen || e.created_at > userStats[u].lastSeen)) userStats[u].lastSeen = e.created_at;
   });
 
   // Round 37 (redux) — tax_rulesets is retired. Configuration is now

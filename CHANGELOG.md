@@ -7,6 +7,29 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Terms: an open console rechecks; a closing tab is not activity (Claude, 28 November 2026)
+
+**Daniele:** «how's it possible that a user was active yesterday but [not] accepted the terms?», then «I want every host to be forced to accept terms».
+
+- **Finding (one host, no guest data read).**
+  - She last signed in on 14 Nov, before `HOST_TERMS_ENFORCE=true` (about 18 Nov).
+  - Her only event since then is a `session_end` on 26 Nov with `duration_seconds` ≈ 1,065,490 (12.3 days). Her console tab stayed open and logged it when it closed.
+  - No terms code was requested and there is no acceptance.
+  - Production has `HOST_TERMS_ENFORCE=true`, so her next page load shows the window.
+- **Fix 1: activity.** `session_end` no longer counts as a visit:
+  - in «Utenti» (the `users_overview` query adds `event_type=neq.session_end`);
+  - in Ops → Hosts & Properties «Last active»;
+  - in the deep dive.
+- **Fix 2: open consoles.** The gate used to run only at page load. The host's own console now rechecks (`recheckHostTerms`):
+  - when it comes back into view, at most every 5 minutes;
+  - every 30 minutes.
+
+  If the current Terms are not accepted, the same window, which can't be dismissed, blocks it. A failed check never locks anyone out. The admin view never rechecks.
+- **Limit.** A tab opened before this deploy runs the old code. Only signing those hosts out closes that gap: 18 registered hosts haven't accepted, and 13 have live sessions. This needs Daniele's go-ahead.
+- **Tests.**
+  - `admin-users`: the activity query skips `session_end`.
+  - `round69-host-terms-browser`: real console code, IT/EN × 390/1440. It checks: no recheck within 5 minutes; a failed check doesn't block; a recheck on coming back into view blocks once the terms are missing; the 30-minute timer; the admin view never rechecks.
+
 ### No-shows left out of ISTAT, regional statistics and tourist tax (Claude, 26 November 2026)
 
 **Daniele:** «can you check online if no shows are required?», then «Yes, build it».

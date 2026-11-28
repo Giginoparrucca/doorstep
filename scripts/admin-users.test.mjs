@@ -44,10 +44,10 @@ assert.deepEqual(U.summarize(rows, NOW), { hosts: 4, registered_30: 1, not_regis
 
 // Endpoint: admin gate before any read; journalled.
 const { default: handler } = await import('../api/admin-host-health.js');
-let reads = 0; const journal = [];
+let reads = 0; const journal = []; const paths = [];
 const termsRows = [{ host_id: A, version: 1, created_at: iso(NOW - 1 * D), host_kind: 'business' }, { host_id: A, version: 1, created_at: iso(NOW - 5 * D), host_kind: 'private' }];
 const usersDeps = { listUsers: async () => { reads++; return users; }, get: async p => { reads++; return p.startsWith('admin_users') ? [{ email: 'admin@example.invalid' }] : []; },
-  getAll: async p => { reads++; return p.startsWith('pilot_invites') ? invites : p.startsWith('properties') ? properties : p.startsWith('analytics_events') ? events : p.startsWith('checkins') ? checkins : p.startsWith('host_terms_acceptances') ? termsRows : []; },
+  getAll: async p => { reads++; paths.push(p); return p.startsWith('pilot_invites') ? invites : p.startsWith('properties') ? properties : p.startsWith('analytics_events') ? events : p.startsWith('checkins') ? checkins : p.startsWith('host_terms_acceptances') ? termsRows : []; },
   rpc: async (n, args) => { assert.equal(n, 'billing_access_state'); return plans[args.p_user] || { state: 'none' }; }, now: () => NOW };
 const authFetch = role => async url => {
   if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: ADM, email: 'admin@example.invalid' }));
@@ -58,6 +58,8 @@ const post = async (role, auth = 'Bearer jwt') => { const res = { code: 0, body:
   await handler({ method: 'POST', headers: { origin: 'https://app.welcomebnb.it', ...(auth ? { authorization: auth } : {}) }, body: { action: 'users_overview' } }, res, { fetch: authFetch(role), users: usersDeps, audit: { first: async () => true, after: async e => journal.push(e) } }); return res; };
 assert.equal((await post('admin', null)).code, 401); assert.equal((await post('host')).code, 403); assert.equal(reads, 0, 'nothing read before the admin check');
 const r = await post('admin');
+// 28 Nov 2026: a tab left open for 12 days logged «session_end» when it closed and showed as «Attivo · ieri».
+assert.ok(paths.some(p => p.startsWith('analytics_events') && p.includes('&event_type=neq.session_end&')), 'closing an old tab is not activity');
 assert.equal(r.code, 200); assert.equal(r.headers['Cache-Control'], 'no-store');
 assert.equal(r.body.rows.length, 6); assert.equal(r.body.summary.hosts, 4); assert.equal(r.body.plan_error, null); assert.equal(r.body.generated_at, iso(NOW));
 assert.deepEqual([journal.at(-1).action, journal.at(-1).metadata], ['host_health_read', { view: 'users', rows: 6 }]);

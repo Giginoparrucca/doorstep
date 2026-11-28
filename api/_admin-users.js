@@ -11,7 +11,9 @@
 //   status        invited | registered | active_account
 //   plan          billing_access_state: prelaunch / trial (trial_ends_at,
 //                 days_left) / grace / read_only / active (paid_until) / free
-//   last_active_at  latest of console event and sign-in
+//   last_active_at  latest of console event and sign-in («session_end» is
+//                   not a visit: a tab left open for days logs it when it
+//                   finally closes, 28 Nov 2026)
 //   active_days_7 / active_days_30  distinct Rome days with console activity
 //   checkins_30   guest check-ins received in the last 30 days (real rows)
 //   activity      active (used in the last 7 days) · slowing (8–30 days)
@@ -126,7 +128,7 @@ export async function buildUsersOverview(deps) {
   const propIds = properties.filter(p => !p.is_test).map(p => p.id);
   const inList = list => `(${list.map(x => `"${x}"`).join(',')})`;
   const [events, checkins] = await Promise.all([
-    ids.length ? deps.getAll(`analytics_events?user_id=in.${encodeURIComponent(inList(ids))}&created_at=gte.${since}&deleted_at=is.null&select=user_id,created_at&order=id.asc`) : [],
+    ids.length ? deps.getAll(`analytics_events?user_id=in.${encodeURIComponent(inList(ids))}&created_at=gte.${since}&deleted_at=is.null&event_type=neq.session_end&select=user_id,created_at&order=id.asc`) : [],
     propIds.length ? deps.getAll(`checkins?property_id=in.${encodeURIComponent(inList(propIds))}&is_test=is.false&deleted_at=is.null&submitted_at=gte.${since}&select=property_id&order=id.asc`) : [],
   ]);
   const plans = {};

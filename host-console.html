@@ -16561,6 +16561,29 @@ async function ensureHostTerms() {
     await _showHostTermsRetry();
   }
 }
+// 28 Nov 2026 (Daniele: «I want every host to be forced to accept terms») —
+// a console left open used to keep working after acceptance became required
+// (a host's tab stayed open for 12 days). The open console now asks again
+// when it comes back into view (at most every 5 minutes) and every 30
+// minutes; if the current Terms are not accepted, the same window blocks it.
+// A failed check never locks anyone out: the next one retries.
+var _hostTermsOwnConsole = false, _termsRecheckAt = 0, _termsRechecking = false;
+async function recheckHostTerms(force) {
+  if (!_hostTermsOwnConsole || _termsRechecking || document.getElementById('hostTermsOverlay')) return;
+  if (!force && Date.now() - _termsRecheckAt < 5 * 60 * 1000) return;
+  _termsRecheckAt = Date.now(); _termsRechecking = true;
+  try {
+    let res; try { res = await hostTermsCall('status'); } catch (_) { return; }
+    if (!res || !res.ok) return;
+    _hostTermsStatus = res.data;
+    try { localStorage.setItem('wbnb_host_terms_enforce', res.data.enforce ? '1' : '0'); } catch (_) {}
+    if (res.data.enforce === true && res.data.accepted !== true) await ensureHostTerms();
+  } finally { _termsRechecking = false; }
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckHostTerms(false); });
+  setInterval(() => { recheckHostTerms(true); }, 30 * 60 * 1000);
+}
 function _termsOverlay() {
   document.getElementById('hostTermsOverlay')?.remove();
   const o = document.createElement('div');
@@ -16939,6 +16962,7 @@ async function init() {
   // accepted (only when the server requires it). Never in the admin view.
   if (!adminPropId) {
     if (!await ensureHostTerms()) { document.getElementById('loginOverlay')?.classList.remove('hidden'); return; }
+    _hostTermsOwnConsole = true; _termsRecheckAt = Date.now(); // the open console keeps checking (recheckHostTerms)
   }
   // Round 72 — trial/grace/read-only UI (after the terms window, never in ?p=).
   if (!adminPropId && typeof initHostBilling === 'function') initHostBilling();

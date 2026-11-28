@@ -168,6 +168,28 @@ try {
     await boot(); await page.evaluate(() => window.__init);
     assert.equal(await overlay().count(), 0); assert.deepEqual(await calls(), ['properties', 'load', 'panel:dashboard']);
 
+    // 2b. 28 Nov 2026 — an OPEN console rechecks: a host whose tab stayed open
+    // for 12 days never saw the window. Coming back into view (at most every
+    // 5 minutes) or every 30 minutes; a failed check never locks anyone out.
+    {
+      await boot(); await page.evaluate(() => window.__init);
+      assert.equal(await page.evaluate(() => _hostTermsOwnConsole), true, 'the own console keeps checking');
+      server.accepted = false;
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.waitForTimeout(150);
+      assert.equal(await overlay().count(), 0, 'no second check within 5 minutes of the last');
+      server.statusFail = true;
+      await page.evaluate(() => recheckHostTerms(true));
+      assert.equal(await overlay().count(), 0, 'a failed check never locks the host out');
+      server.statusFail = false;
+      await page.evaluate(() => { _termsRecheckAt = 0; document.dispatchEvent(new Event('visibilitychange')); });
+      await overlay().waitFor();
+      assert.equal(await overlay().isVisible(), true, 'open console blocked once the terms are missing');
+      server.accepted = true;
+      await boot(); await page.evaluate(() => window.__init);
+      assert.match(source, /setInterval\(\(\) => \{ recheckHostTerms\(true\); \}, 30 \* 60 \* 1000\)/, 'and every 30 minutes');
+    }
+
     // 3. Flag off: no window even if never accepted.
     server.accepted = false; server.enforce = false;
     await boot(); await page.evaluate(() => window.__init);
@@ -184,6 +206,7 @@ try {
     assert.equal(await overlay().count(), 0, 'admin view never shows the window');
     assert.ok((await calls()).includes('admin-view'));
     assert.equal(server.codes, codesBefore);
+    assert.equal(await page.evaluate(() => _hostTermsOwnConsole), false, 'the admin view never rechecks');
 
     // 5. Status error with the flag possibly on: retry screen, console not loaded.
     await page.evaluate(() => { try { localStorage.removeItem('wbnb_host_terms_enforce'); } catch (_) {} });

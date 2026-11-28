@@ -25,10 +25,19 @@ Newest entries at the top of each section.
   - every 30 minutes.
 
   If the current Terms are not accepted, the same window, which can't be dismissed, blocks it. A failed check never locks anyone out. The admin view never rechecks.
-- **Limit.** A tab opened before this deploy runs the old code. Only signing those hosts out closes that gap: 18 registered hosts haven't accepted, and 13 have live sessions. This needs Daniele's go-ahead.
+- **Limit, now closed.** A tab opened before this deploy ran the old code.
+  - On Daniele's go-ahead («yes, sign them out after the deploy»), and after the deploy was verified, every registered non-admin host without an acceptance was signed out.
+  - The list was recomputed at that moment: 18 hosts, 13 of them with sessions.
+  - Removed: 20 sessions and 74 refresh tokens (`auth.sessions` / `auth.refresh_tokens`, SQL).
+  - Check afterwards: 0 sessions left for hosts who haven't accepted; the 6 hosts who accepted kept theirs.
+  - An open tab stops working once its access token expires (up to about 1 hour). The next login shows the Terms window.
 - **Tests.**
   - `admin-users`: the activity query skips `session_end`.
   - `round69-host-terms-browser`: real console code, IT/EN × 390/1440. It checks: no recheck within 5 minutes; a failed check doesn't block; a recheck on coming back into view blocks once the terms are missing; the 30-minute timer; the admin view never rechecks.
+- **Shipped:** PR #358 merged as `13d6606`.
+  - Local `npm run test:all` **PASS 176 / FAIL 0 / SKIP 3** (demo origin, private demo catalog, pglast). CI `regression` green.
+  - Production `host-console.html` and `admin.html` are identical to main.
+  - `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift.
 
 ### No-shows left out of ISTAT, regional statistics and tourist tax (Claude, 26 November 2026)
 

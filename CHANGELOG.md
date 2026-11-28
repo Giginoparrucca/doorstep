@@ -7,6 +7,27 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### «Utenti»: last activity with time, what it was, and the last 10 (Claude, 28 November 2026)
+
+**Daniele:** «let's add more details on last activity. Add time as well and what it was. and maybe a popup that shows the last 10?»
+
+- **Column «Ultima attività».**
+  - First line: day and Italian time, e.g. «ieri · 17:16».
+  - Second line: what it was, e.g. «📂 Calendario», «Struttura salvata», «Alloggiati: file .txt», «Accesso».
+  - «oggi» / «ieri» now follow calendar days in Italian time. Before, they counted 24-hour blocks, which with a time shown would label yesterday 11:00 as «oggi».
+  - In the table, long labels are cut off with «…» so the table still fits from 1,200 px.
+- **Pop-up.** Clicking the cell opens «Ultime attività»: up to 10 entries, newest first, each with date and time, action and property.
+  - Identical actions in a row are grouped as ×N.
+  - The sign-in is merged in by time.
+  - It covers the last 30 days. Escape or × closes it.
+- **Server (`users_overview`).** Each account gets `recent`, holding only the event type, time, a whitelisted console section and the name of one of the host's own properties.
+  - Fields that can hold names or addresses are never sent: the property name in `save_property`, the guest name in `delete_checkin`, the e-mail in `login`.
+  - `session_end` stays excluded.
+- **Translations:** 44 new IT/EN pairs.
+- **Tests.**
+  - `admin-users`: order, ×N, sign-in merge, cap of 10, safe fields only, unknown section dropped, a property that isn't the host's hidden.
+  - `admin-users-browser` (390 → 1440 px): cell with time and action, pop-up with 3 entries, Escape and × close it, no horizontal scroll.
+
 ### Terms: an open console rechecks; a closing tab is not activity (Claude, 28 November 2026)
 
 **Daniele:** «how's it possible that a user was active yesterday but [not] accepted the terms?», then «I want every host to be forced to accept terms».

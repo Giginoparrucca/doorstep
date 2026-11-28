@@ -24,6 +24,7 @@
 .u-wrap:not(.u-cards) .u-sub{line-height:1.25}
 .u-wrap:not(.u-cards) .u-tbl td[data-days] .u-val,.u-wrap:not(.u-cards) .u-tbl td[data-terms] .u-val,.u-wrap:not(.u-cards) .u-tbl td[data-last] .u-val,.u-wrap:not(.u-cards) .u-tbl td[data-reg] .u-val,.u-wrap:not(.u-cards) .u-tbl td[data-reg] .u-val div,.u-wrap:not(.u-cards) .u-tbl td[data-nowrap] .u-val{white-space:nowrap}
 .u-wrap:not(.u-cards) .u-tbl td[data-num]{text-align:center}
+.u-wrap:not(.u-cards) [data-last-what]{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .u-wrap:not(.u-cards) .u-tbl td[data-next] .u-val{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:170px;white-space:normal;font-size:0.76rem;line-height:1.25}
 .u-act{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--border);border-radius:7px;text-decoration:none;font-size:0.85rem;background:var(--white);color:inherit;cursor:pointer;font-family:inherit;padding:0}
 .u-wrap.u-cards .u-tbl thead{display:none}

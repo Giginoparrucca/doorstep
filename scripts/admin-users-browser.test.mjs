@@ -38,7 +38,7 @@ const users = [
 ];
 const properties = [{ id: 'p1', name: 'Casa Anna', owner_id: A, is_test: false, host_phone: '333 123 4567' }, { id: 'p3', name: 'Bruno B&B', owner_id: B, is_test: false }];
 const plans = { [A]: { state: 'trial', trial_ends_at: iso(NOW + 5 * D) }, [B]: { state: 'active', paid_until: iso(NOW + 200 * D) }, [C]: { state: 'prelaunch' }, [ADM]: { state: 'free', reason: 'admin' } };
-const rows = U.buildRows({ users, invites: [], admins: [{ email: 'admin@example.invalid' }], properties, events: [{ user_id: A, created_at: iso(NOW - D) }, { user_id: B, created_at: iso(NOW - 45 * D) }], checkins: [{ property_id: 'p1' }, { property_id: 'p1' }], plans, now: NOW });
+const rows = U.buildRows({ users, invites: [], admins: [{ email: 'admin@example.invalid' }], properties, events: [{ user_id: A, created_at: iso(NOW - D - 60000), event_type: 'save_property', property_id: 'p1' }, { user_id: A, created_at: iso(NOW - D), event_type: 'panel_view', panel: 'calendar', property_id: 'p1' }, { user_id: A, created_at: iso(NOW - D + 1000), event_type: 'panel_view', panel: 'calendar', property_id: 'p1' }, { user_id: B, created_at: iso(NOW - 45 * D), event_type: 'session_start' }], checkins: [{ property_id: 'p1' }, { property_id: 'p1' }], plans, now: NOW });
 for (const r of rows) {
   r.terms = r.user_id === A ? { version: 1, accepted_at: iso(NOW - D), host_kind: 'business' } : null;
   if (r.user_id) r.billing = { state: r.plan, chip: null, subscription: r.plan && r.plan.trial_ends_at ? { trial_ends_at: r.plan.trial_ends_at } : {}, events: [] };
@@ -152,6 +152,23 @@ try {
     order = await setSort('checkins', 'desc'); assert.equal(order[0], A, 'most check-ins first');
     // No horizontal scroll at this width.
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, width + ': no horizontal page scroll');
+    // 28 Nov 2026 — last activity: when (with time) and what; the last 10 in a pop-up.
+    {
+      const cell = (await page.locator(`[data-users-row="${A}"] td[data-last]`).textContent()).replace(/\s+/g, ' ');
+      const hm = new Date(NOW - D + 1000).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+      assert.ok(cell.includes('ieri · ' + hm), 'relative day and Italian time: ' + cell);
+      assert.match(cell, /📂 Calendario/, 'what it was');
+      assert.equal(await page.locator(`[data-users-row="${B}"] [data-last-what]`).textContent(), 'Accesso', 'a newer sign-in wins over an older console event');
+      await page.locator(`[data-users-activity="${A}"]`).click();
+      const dlg = page.getByRole('dialog', { name: 'Ultime attività' });
+      await dlg.waitFor();
+      const items = await dlg.locator('[data-activity-item]').allTextContents();
+      assert.equal(items.length, 3, 'calendar ×2, sign-in (same minute), property saved');
+      assert.match(items[0], /Calendario\s*×2[\s\S]*Casa Anna/); assert.match(items[1], /Accesso/); assert.match(items[2], /Struttura salvata/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'pop-up fits');
+      await page.keyboard.press('Escape'); assert.equal(await dlg.count(), 0, 'Escape closes');
+      await page.locator(`[data-users-activity="${A}"]`).click(); await page.locator('[data-activity-close]').click(); assert.equal(await dlg.count(), 0, '× closes');
+    }
     if (!wide) {
       const small = await page.$$eval('[data-users-row] .u-act', bs => bs.filter(b => b.getBoundingClientRect().height < 44).length);
       assert.equal(small, 0, 'tap targets 44 px on phones');

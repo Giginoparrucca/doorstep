@@ -27,6 +27,10 @@ Newest entries at the top of each section.
 - **Tests.**
   - `admin-users`: order, ×N, sign-in merge, cap of 10, safe fields only, unknown section dropped, a property that isn't the host's hidden.
   - `admin-users-browser` (390 → 1440 px): cell with time and action, pop-up with 3 entries, Escape and × close it, no horizontal scroll.
+- **Shipped:** PR #359 merged as `9d19ead`.
+  - Local `npm run test:all` **PASS 176 / FAIL 0 / SKIP 3** (demo origin, private demo catalog, pglast). CI `regression` green.
+  - Production serves `admin.html`, `admin-users.js`, `admin-table-ui.js` and `admin-i18n-dict.js` identical to main, from the same deployment as the `users_overview` server change.
+  - `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift.
 
 ### Terms: an open console rechecks; a closing tab is not activity (Claude, 28 November 2026)
 

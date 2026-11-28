@@ -90,5 +90,31 @@ assert.match(fs.readFileSync(new URL('../admin-users.js', import.meta.url), 'utf
 const overview = html.slice(html.indexOf('function renderHealthOverview('), html.indexOf('function hhTile('));
 assert.ok(!overview.includes('renderBillingSettings'), 'billing settings not in the overview');
 assert.match(html, /html \+= renderHealthOverview\(\);/, 'Deep dive keeps the overview');
-assert.match(fs.readFileSync(new URL('../admin-users.js', import.meta.url), 'utf8'), /root\.renderBillingSettings\(\)/); assert.match(html, /<script src="\/admin-users\.js\?v=13"><\/script>/);
+assert.match(fs.readFileSync(new URL('../admin-users.js', import.meta.url), 'utf8'), /root\.renderBillingSettings\(\)/); assert.match(html, /<script src="\/admin-users\.js\?v=14"><\/script>/);
 console.log('PASS admin users home: one row per account (newest first, invited-only addresses, revoked left out), registration and password state, trial/plan, last activity from console events and sign-in, active days 7/30, check-ins 30 days, activity levels (active ≤7 d, slowing 8–30, inactive >30, never), test/admin flagged and left out of the counts, summary; endpoint admin-gated before any read, journalled, plan failures shown; «Utenti» is the first and default tab');
+
+// 28 Nov 2026 — last activity detail: newest first, identical actions in a row
+// collapse (×N), the sign-in joins by time, at most 10, only safe fields.
+{
+  const pn = new Map([['p1', 'Casa Fittizia']]);
+  const t = m => new Date(Date.UTC(2026, 10, 27, 10, m)).toISOString();
+  const ev = [
+    { created_at: t(1), event_type: 'panel_view', panel: 'dashboard', property_id: 'p1' },
+    { created_at: t(2), event_type: 'panel_view', panel: 'calendar', property_id: 'p1' },
+    { created_at: t(3), event_type: 'panel_view', panel: 'calendar', property_id: 'p1' },
+    { created_at: t(4), event_type: 'save_property', panel: null, property_id: 'p1', name: 'Mario Rossi' },
+    { created_at: t(5), event_type: 'panel_view', panel: '<img src=x>', property_id: 'other' },
+  ];
+  const r = U.recentActivity(ev, t(0), pn);
+  assert.deepEqual(r.map(e => [e.type, e.panel, e.property, e.count]), [
+    ['panel_view', null, null, 1], ['save_property', null, 'Casa Fittizia', 1], ['panel_view', 'calendar', 'Casa Fittizia', 2],
+    ['panel_view', 'dashboard', 'Casa Fittizia', 1], ['sign_in', null, null, 1]], 'newest first, ×2 collapsed, sign-in last, unknown section dropped, foreign property hidden');
+  assert.ok(r.every(e => Object.keys(e).sort().join() === 'at,count,panel,property,type'), 'no event_data fields (names, e-mails) ever leave the server');
+  const many = Array.from({ length: 30 }, (_, i) => ({ created_at: t(i), event_type: i % 2 ? 'save_rules' : 'save_recos' }));
+  assert.equal(U.recentActivity(many, null, pn).length, 10, 'at most 10');
+  assert.equal(U.recentActivity([{ created_at: t(10), event_type: 'login' }], t(10), pn).length, 1, 'a logged login is not doubled by the sign-in');
+  const built = U.buildRows({ users: [{ id: 'u9', email: 'nove@example.invalid', email_confirmed_at: t(0), last_sign_in_at: t(0) }], invites: [], admins: [], properties: [{ id: 'p1', owner_id: 'u9', name: 'Casa Fittizia' }],
+    events: ev.map(e => ({ ...e, user_id: 'u9' })), checkins: [], now: Date.parse(t(30)) });
+  assert.equal(built[0].recent[0].type, 'panel_view'); assert.equal(built[0].recent.length, 5);
+  console.log('PASS last activity detail: newest first, ×N, sign-in merged, max 10, safe fields only');
+}

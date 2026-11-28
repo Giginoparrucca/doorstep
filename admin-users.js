@@ -22,9 +22,11 @@
   const fmt = d => d ? new Date(d).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
   const fmtDm = d => d ? new Date(d).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' }) : '—'; // trial dates: weeks away, the year is obvious
   const daysFrom = (d, now) => Math.round((new Date(d).getTime() - now) / DAY);
+  // Calendar days in Italian time (with the time shown, «oggi» must mean today).
+  const romeDayMs = x => { const [y, m, dd] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(x)).split('-').map(Number); return Date.UTC(y, m - 1, dd); };
   function ago(d, now) {
     if (!d) return 'mai';
-    const n = Math.floor((now - new Date(d).getTime()) / DAY);
+    const n = Math.round((romeDayMs(now) - romeDayMs(d)) / DAY);
     return n <= 0 ? 'oggi' : n === 1 ? 'ieri' : n + ' gg fa';
   }
   // Plan / trial cell: [text, tone, sort key (days until it matters)].
@@ -51,6 +53,52 @@
       case 'none': return ['Nessun abbonamento', 'grey', 3e5];
       default: return [p.state, 'grey', 1e6];
     }
+  }
+  // 28 Nov 2026 — last activity with time and what it was; «last 10» pop-up.
+  const SECTION = { dashboard: 'Dashboard', property: 'Struttura', calendar: 'Calendario', settings: 'Impostazioni', checkins: 'Check-in', export: 'Esporta', chat: 'Chat', guestanalytics: 'Statistiche ospiti', qrlink: 'QR e link', recos: 'Consigli', rules: 'Regole', compliance: 'Conformità', contacts: 'Contatti' };
+  const ACTION = { sign_in: 'Accesso', login: 'Accesso', session_start: 'Console aperta', save_property: 'Struttura salvata', preview_as_guest: 'Anteprima app ospiti',
+    switch_property: 'Cambio struttura', direct_reservation_saved: 'Prenotazione salvata', direct_reservation_cancelled: 'Prenotazione annullata', save_recos: 'Consigli salvati',
+    save_rules: 'Regole salvate', alloggiati_validate_ok: 'Alloggiati: validazione', export_alloggiati: 'Alloggiati: file .txt', copy_reservation_link: 'Link prenotazione copiato',
+    delete_checkin: 'Check-in eliminato', alloggiati_credentials_saved: 'Alloggiati: credenziali salvate', alloggiati_credentials_removed: 'Alloggiati: credenziali rimosse',
+    alloggiati_verify_ok: 'Alloggiati: connessione verificata', alloggiati_verify_failed: 'Alloggiati: verifica fallita', alloggiati_autofile_mode_change: 'Alloggiati: invio automatico modificato',
+    alloggiati_send_ok: 'Alloggiati: ospiti inviati', alloggiati_late_file_download: 'Alloggiati: file invio tardivo', ical_export_copy: 'Link calendario copiato',
+    export_paytourist: 'PayTourist esportato', export_istat: 'ISTAT esportato', export_csv: 'CSV esportato', export_citytax: 'Imposta di soggiorno esportata',
+    export_marketing_contacts: 'Contatti esportati', dismiss_booking: 'Prenotazione nascosta', generate_booking: 'Link prenotazione creato', chat_resolved: 'Chat risolta',
+    chat_archived: 'Chat archiviata', host_chat_reply: 'Risposta in chat', save_portal_link: 'Link portale salvato', add_property: 'Struttura aggiunta',
+    privacy_download_host: 'Dati scaricati (privacy)', autofile_excluded_toggle: 'No-show modificato' };
+  const actionLabel = e => e.type === 'panel_view' ? (SECTION[e.panel] || 'Sezione') : (ACTION[e.type] || e.type);
+  const hhmm = d => new Date(d).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+  const dayTime = d => new Date(d).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  function lastCell(u, now) {
+    if (!u.last_active_at) return esc(ago(null, now));
+    const e = (u.recent || [])[0];
+    const when = `${esc(ago(u.last_active_at, now))} · <span data-i18n-skip>${esc(hhmm(u.last_active_at))}</span>`;
+    const what = e ? `<div class="u-sub" data-last-what>${e.type === 'panel_view' ? '📂 ' : ''}${esc(actionLabel(e))}</div>` : '';
+    if (!(u.recent || []).length) return when + what;
+    return `<button type="button" data-users-activity="${esc(u.user_id)}" onclick="UsersAdmin.openActivity('${esc(u.user_id)}')" title="Ultime 10 attività" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:inherit;"><span style="text-decoration:underline dotted;">${when}</span>${what}</button>`;
+  }
+  function openActivity(uid) {
+    const r = data && (data.rows || []).find(x => x.user_id === uid);
+    if (!r) return;
+    document.getElementById('usersActivityModal')?.remove();
+    const m = document.createElement('div');
+    m.id = 'usersActivityModal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'usersActivityTitle');
+    m.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.45);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow-y:auto;';
+    const items = (r.recent || []).map(e => `<li data-activity-item style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:0.82rem;">
+        <span data-i18n-skip style="flex:0 0 auto;color:var(--ink-soft);white-space:nowrap;">${esc(dayTime(e.at))}</span>
+        <span style="min-width:0;">${e.type === 'panel_view' ? '📂 ' : ''}${esc(actionLabel(e))}${e.count > 1 ? ` <span data-i18n-skip style="color:var(--ink-soft);">×${e.count}</span>` : ''}${e.property ? `<div class="u-sub" data-i18n-skip>${esc(e.property)}</div>` : ''}</span></li>`).join('');
+    m.innerHTML = `<div style="background:var(--white);border-radius:12px;max-width:460px;width:100%;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><h3 id="usersActivityTitle" style="margin:0;font-size:1rem;">Ultime attività</h3>
+      <button type="button" data-activity-close aria-label="Chiudi" style="border:0;background:none;font-size:1.4rem;cursor:pointer;min-width:44px;min-height:44px;">×</button></div>
+      <div class="u-sub" data-i18n-skip style="margin-bottom:8px;">${esc(r.email || '')}</div>
+      <ol style="list-style:none;margin:0;padding:0;">${items}</ol>
+      <p class="u-sub" style="margin:10px 0 0;">Ultimi 30 giorni, ora italiana. Azioni uguali di seguito sono raggruppate (×N). La chiusura di una scheda non conta come attività.</p></div>`;
+    const close = () => { m.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = ev => { if (ev.key === 'Escape') close(); };
+    m.addEventListener('click', ev => { if (ev.target === m || ev.target.closest('[data-activity-close]')) close(); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(m);
+    m.querySelector('[data-activity-close]').focus();
   }
   const ACTIVITY = { active: ['Attivo', 'green', 0], slowing: ['In calo', 'amber', 1], inactive: ['Inattivo', 'red', 2], never: ['Mai usato', 'grey', 3] };
   const STATUS = { invited: 'Invitato · non ancora registrato', registered: 'Registrato · nessuna struttura', active_account: '' };
@@ -252,7 +300,7 @@
     return main
       + td('Stato', chip(stText, stTone, 'data-plan'))
       + td('Registrato', reg, 'data-reg')
-      + td('Ultima attività', u ? esc(ago(u.last_active_at, now)) : none, 'data-last' + (u ? '' : ' class="u-none"'))
+      + td('Ultima attività', u ? lastCell(u, now) : none, 'data-last' + (u ? '' : ' class="u-none"'))
       + td('Giorni attivi', u ? `${u.active_days_7}/7 · ${u.active_days_30}/30` : none, 'data-days' + (u ? '' : ' class="u-none"'))
       + td('Check-in 30 gg', u ? String(u.checkins_30) : none, 'data-checkins' + (u ? '' : ' class="u-none"'))
       + td('Attività', u ? chip(...ACTIVITY[u.activity].slice(0, 2), 'data-activity-chip') : none, u ? '' : 'class="u-none"')
@@ -361,7 +409,7 @@
   }
   const usersTabOpen = () => (typeof activeTab !== 'undefined' ? activeTab : root.activeTab) === 'users'; // eslint-disable-line no-undef
   function contactsChanged() { if (usersTabOpen() && data) render(); }
-  root.UsersAdmin = { render, termsEvidence, changeEmail, openPerson, accountSection, contactsChanged, invalidate: () => { data = null; error = null; }, reload: () => { data = null; error = null; load(); if (CA()) CA().reload(); },
+  root.UsersAdmin = { render, openActivity, termsEvidence, changeEmail, openPerson, accountSection, contactsChanged, invalidate: () => { data = null; error = null; }, reload: () => { data = null; error = null; load(); if (CA()) CA().reload(); },
     sort: sortBy, sortTo, search, filter: k => { view = { ...view, filter: k }; render(); }, toggleTest: on => { view = { ...view, showTest: !!on }; render(); }, openHost,
     _view: () => ({ ...view }), _reset: () => { data = null; error = null; loading = false; view = { sort: 'registered', dir: 'desc', search: '', showTest: false, filter: 'all' }; } };
 })(typeof window !== 'undefined' ? window : globalThis);

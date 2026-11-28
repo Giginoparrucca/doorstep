@@ -29,6 +29,28 @@ export function activityLevel(lastActiveAt, now = Date.now()) {
   return 'inactive';
 }
 
+// 28 Nov 2026 (Daniele: «more details on last activity… time… what it was…
+// a popup that shows the last 10»). Only the event type, the time, the
+// console section and the property are exposed — never event_data fields that
+// can hold names or addresses (save_property name, delete_checkin name, login email).
+export const PANELS = ['dashboard', 'property', 'calendar', 'settings', 'checkins', 'export', 'chat', 'guestanalytics', 'qrlink', 'recos', 'rules', 'compliance', 'contacts'];
+const RECENT_MAX = 10;
+// Newest first; consecutive identical actions (same type, section, property)
+// collapse into one with a count; the sign-in joins the list by time.
+export function recentActivity(events, signInAt, propName) {
+  const list = (events || []).map(e => ({ at: e.created_at, type: String(e.event_type || ''), panel: PANELS.includes(e.panel) ? e.panel : null, property: e.property_id && propName.has(e.property_id) ? propName.get(e.property_id) : null }));
+  if (signInAt && !list.some(e => e.type === 'login' && Math.abs(new Date(e.at) - new Date(signInAt)) < 120000)) list.push({ at: signInAt, type: 'sign_in', panel: null, property: null });
+  list.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const out = [];
+  for (const e of list) {
+    const prev = out[out.length - 1];
+    if (prev && prev.type === e.type && prev.panel === e.panel && prev.property === e.property) { prev.count++; continue; }
+    if (out.length === RECENT_MAX) break;
+    out.push({ ...e, count: 1 });
+  }
+  return out;
+}
+
 export function buildRows({ users, invites, admins, properties, events, checkins, plans, now = Date.now() }) {
   const adminSet = new Set((admins || []).map(a => String(a.email || '').toLowerCase()));
   const propsBy = new Map();
@@ -39,8 +61,11 @@ export function buildRows({ users, invites, admins, properties, events, checkins
   }
   const ownerOfProp = new Map((properties || []).map(p => [p.id, p.owner_id]));
   const daysBy = new Map(), lastEventBy = new Map();
+  const eventsBy = new Map();
   for (const e of events || []) {
     if (!e.user_id) continue;
+    if (!eventsBy.has(e.user_id)) eventsBy.set(e.user_id, []);
+    eventsBy.get(e.user_id).push(e);
     if (!daysBy.has(e.user_id)) daysBy.set(e.user_id, new Map());
     daysBy.get(e.user_id).set(romeDay(e.created_at), e.created_at);
     if (!lastEventBy.has(e.user_id) || e.created_at > lastEventBy.get(e.user_id)) lastEventBy.set(e.user_id, e.created_at);
@@ -74,6 +99,7 @@ export function buildRows({ users, invites, admins, properties, events, checkins
       plan: plans ? plans[u.id] || null : null,
       last_active_at: lastActive, active_days_7: within(7), active_days_30: within(30),
       checkins_30: checkinsBy.get(u.id) || 0,
+      recent: recentActivity(eventsBy.get(u.id), u.last_sign_in_at, new Map((propsBy.get(u.id) || []).map(p => [p.id, p.name || '—']))),
       activity: !(u.email_confirmed_at || u.last_sign_in_at) ? 'never' : activityLevel(lastActive, now),
     });
   }
@@ -83,7 +109,7 @@ export function buildRows({ users, invites, admins, properties, events, checkins
     if (!email || seen.has(email) || inv.status === 'revoked') continue;
     rows.push({ user_id: null, email: inv.email, properties: [], is_admin: adminSet.has(email), is_test: false,
       invited_at: inv.invited_at || null, registered_at: null, confirmed: false, status: 'invited', plan: null,
-      last_active_at: null, active_days_7: 0, active_days_30: 0, checkins_30: 0, activity: 'never' });
+      last_active_at: null, active_days_7: 0, active_days_30: 0, checkins_30: 0, recent: [], activity: 'never' });
   }
   // Newest registrations (or invitations) first.
   rows.sort((a, b) => String(b.registered_at || b.invited_at || '').localeCompare(String(a.registered_at || a.invited_at || '')));
@@ -128,7 +154,7 @@ export async function buildUsersOverview(deps) {
   const propIds = properties.filter(p => !p.is_test).map(p => p.id);
   const inList = list => `(${list.map(x => `"${x}"`).join(',')})`;
   const [events, checkins] = await Promise.all([
-    ids.length ? deps.getAll(`analytics_events?user_id=in.${encodeURIComponent(inList(ids))}&created_at=gte.${since}&deleted_at=is.null&event_type=neq.session_end&select=user_id,created_at&order=id.asc`) : [],
+    ids.length ? deps.getAll(`analytics_events?user_id=in.${encodeURIComponent(inList(ids))}&created_at=gte.${since}&deleted_at=is.null&event_type=neq.session_end&select=user_id,created_at,event_type,property_id,panel:event_data->>panel&order=id.asc`) : [],
     propIds.length ? deps.getAll(`checkins?property_id=in.${encodeURIComponent(inList(propIds))}&is_test=is.false&deleted_at=is.null&submitted_at=gte.${since}&select=property_id&order=id.asc`) : [],
   ]);
   const plans = {};

@@ -83,10 +83,17 @@ global.fetch = async (url, opts = {}) => {
 
   // --- Telegram API ---
   if (u.includes('api.telegram.org')) {
+    // Strict like the real API (29 Nov 2026: a button without text was refused).
+    const b = JSON.parse(opts.body || '{}');
+    const btn = b.reply_markup && b.reply_markup.inline_keyboard && b.reply_markup.inline_keyboard[0] && b.reply_markup.inline_keyboard[0][0];
+    if (!b.text || /undefined/.test(b.text) || (btn && !btn.text)) return json({ ok: false, error_code: 400, description: "Bad Request: can't parse InlineKeyboardButton: Can't find field \"text\"" }, 400);
     return json({ ok: true, result: { message_id: 1 } });
   }
   // --- Resend API ---
   if (u.includes('api.resend.com')) {
+    // Strict like Resend (29 Nov 2026: 77 alert e-mails refused, «Missing `subject` field»).
+    const b = JSON.parse(opts.body || '{}');
+    if (!b.subject) return json({ message: 'Missing `subject` field.', name: 'validation_error', statusCode: 422 }, 422);
     return json({ id: 'em_fixture' });
   }
   return json({});
@@ -106,7 +113,7 @@ webpush.sendNotification = async (sub, payload) => {
   return { statusCode: 201, body: payload };
 };
 
-const { notifyHostForChatInsert } = await import('../api/_notify-host.js');
+const { notifyHostForChatInsert, notifyHostAutofileAlert, autofileAlertText } = await import('../api/_notify-host.js');
 
 function clear() { fetchCalls.length = 0; notificationLog.length = 0; }
 
@@ -260,6 +267,33 @@ conversationIsEscalated = false;
     sender: 'guest', message: GUEST_MESSAGE, isTest: false,
   });
   assert.match(String(r.skipped), /non-escalated/);
+}
+
+// ── 10. Alloggiati alerts (29 Nov 2026): the callers pass one sentence per
+// language; every channel must get a real title, body and button.
+{
+  const pushed = [];
+  webpush.sendNotification = async (sub, payload) => { pushed.push(JSON.parse(payload)); return { statusCode: 201 }; };
+  settings = { ...settings, notify_scope: 'all', push_enabled: true, telegram_enabled: true, telegram_chat_id: '123', email_mode: 'always' };
+  for (const kind of ['heads_up', 'rejection', 'overdue', 'closing', 'window_closed', 'digest', 'failures', 'unknown_kind']) {
+    clear(); pushed.length = 0;
+    const sentence = '⚠ 1 riga Alloggiati rifiutata dal portale. Apri la console.';
+    await notifyHostAutofileAlert({ propertyId: PROPERTY_ID, hostId: HOST_ID, lang: 'it', propertyName: DOWNLOADED_PROPERTY_NAME, kind, text: sentence });
+    const failed = notificationLog.filter(r => r.status === 'failed');
+    assert.deepEqual(failed, [], kind + ': no channel failed — ' + JSON.stringify(failed.map(f => f.channel)));
+    const mail = JSON.parse(fetchCalls.find(c => c.url.includes('api.resend.com')).body);
+    assert.ok(mail.subject && mail.subject.includes(DOWNLOADED_PROPERTY_NAME), kind + ': subject with the property');
+    assert.ok(mail.html.includes('Apri la console') && mail.text.includes(sentence), kind + ': body and button');
+    assert.ok(!/undefined/.test(mail.subject + mail.html + mail.text), kind + ': nothing undefined');
+    const tg = JSON.parse(fetchCalls.find(c => c.url.includes('api.telegram.org')).body);
+    assert.equal(tg.reply_markup.inline_keyboard[0][0].text, 'Apri la console');
+    // Push gets the same object (fixture VAPID keys are not signable, so the push itself is skipped here).
+    const pt = autofileAlertText(kind, sentence, 'it', DOWNLOADED_PROPERTY_NAME);
+    assert.ok(pt.title && pt.body === sentence && pt.button === 'Apri la console', kind + ': push title and body');
+  }
+  assert.equal(autofileAlertText('rejection', 'x', 'en', null).title, '⚠ Alloggiati rejected a filing');
+  assert.deepEqual(autofileAlertText('digest', { title: 'T', body: 'B', button: 'K' }, 'it', null), { title: 'T', body: 'B', button: 'K', lang: 'it' }, 'an object is kept');
+  console.log('PASS notify-host: Alloggiati alerts reach e-mail, Telegram and push with title, body and button (all 7 kinds + unknown)');
 }
 
 // Restore for cleanliness.

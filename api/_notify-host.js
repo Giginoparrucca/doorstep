@@ -192,6 +192,24 @@ export async function sendTestNotification(hostId) {
 // email_mode is set to 'fallback' and push/telegram happen to deliver.
 //
 // No PII in these messages. The caller composes `text` and `url`.
+// 29 Nov 2026 — the Alloggiati alerts pass one sentence per language, but the
+// channels need { title, body, button }. Spreading the string left them with
+// no title: every alert e-mail was refused («Missing `subject` field», 77 in
+// 14 days, 5 hosts), Telegram refused the button, and push arrived blank.
+const AUTOFILE_TITLES = {
+  it: { heads_up: 'Alloggiati: invio di stanotte', rejection: '⚠ Alloggiati ha rifiutato un invio', overdue: '⚠ Ospiti non ancora inviati ad Alloggiati',
+    closing: '⏰ Ultime ore per l’invio ad Alloggiati', window_closed: '⚠ Termine Alloggiati scaduto', digest: 'Alloggiati: riepilogo', failures: '⚠ Invio automatico Alloggiati non riuscito' },
+  en: { heads_up: 'Alloggiati: tonight’s filing', rejection: '⚠ Alloggiati rejected a filing', overdue: '⚠ Guests not yet filed with Alloggiati',
+    closing: '⏰ Last hours to file with Alloggiati', window_closed: '⚠ Alloggiati deadline passed', digest: 'Alloggiati: summary', failures: '⚠ Automatic Alloggiati filing failed' },
+};
+export function autofileAlertText(kind, text, lang, propertyName) {
+  const l = lang === 'it' ? 'it' : 'en';
+  const t = text && typeof text === 'object' ? text : { body: String(text || '') };
+  const base = t.title || AUTOFILE_TITLES[l][kind] || (l === 'it' ? '⚠ Alloggiati: azione richiesta' : '⚠ Alloggiati: action needed');
+  const title = propertyName && !base.includes(propertyName) ? `${base} · ${propertyName}` : base;
+  return { title, body: t.body || title, button: t.button || (l === 'it' ? 'Apri la console' : 'Open the console'), lang: l };
+}
+
 export async function notifyHostAutofileAlert({ propertyId, hostId, lang, propertyName, kind, text, url }) {
   if (!environmentReady() || IS_DEMO) return { skipped: 'demo_or_invalid_environment' };
   if (!propertyId || !hostId || !kind || !text) {
@@ -219,7 +237,7 @@ export async function notifyHostAutofileAlert({ propertyId, hostId, lang, proper
     const results = await _fireChannels({
       settings, hostId, propertyId,
       convKey: 'autofile:' + kind,
-      trigger, text: { ...text, lang }, url: url || defaultUrl, tag, emailAddr,
+      trigger, text: autofileAlertText(kind, text, lang, propertyName), url: url || defaultUrl, tag, emailAddr,
       // Autofile alerts always want to reach the host — the host might
       // only have email configured, or might be filtering push by tag.
       forceEmail: settings.email_mode !== 'off',

@@ -7,6 +7,26 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Alloggiati alerts actually reach hosts (Claude, 29 November 2026)
+
+**Daniele:** «this host got another error. how can we prevent such errors? hosts forget to check and then if they find out there was an error they can blame us» (booking ANT-SF2KXZ: rejected on 28 Nov 03:00, «Capo Gruppo o Capo Famiglia con Ospiti Mancanti»).
+
+- **Finding (`notification_log`, no guest data read).**
+  - The host was alerted 6 times: heads-up, rejection at 03:00, overdue, closing, window closed, overdue.
+  - Every e-mail failed. Over the last 14 days, alert e-mails failed **77 times for 5 hosts**: Resend 422 «Missing `subject` field». Telegram failed 36 times: the button had no text. Push was sent without a title or body.
+- **Cause.** `alloggiati.js` passes one sentence per language. `notifyHostAutofileAlert` spread that string as if it were `{ title, body, button }`, leaving `title`, `body` and `button` undefined.
+- **Fix.** New `autofileAlertText(kind, text, lang, propertyName)` builds:
+  - a real title per kind, IT/EN: heads_up, rejection, overdue, closing, window_closed, digest, failures, plus a fallback;
+  - the property name;
+  - the sentence as the body;
+  - «Apri la console» / «Open the console» as the button.
+- **Tests.** `notify-host`:
+  - the fake Resend and Telegram now refuse a missing subject or button text, as the real ones do;
+  - every kind is sent with e-mail «always», Telegram on and push on;
+  - result: no failed channel, subject with the property name, body and button present, nothing «undefined».
+
+  Against the old code the test reproduces the production failure: telegram and email failed.
+
 ### «Utenti»: last activity with time, what it was, and the last 10 (Claude, 28 November 2026)
 
 **Daniele:** «let's add more details on last activity. Add time as well and what it was. and maybe a popup that shows the last 10?»

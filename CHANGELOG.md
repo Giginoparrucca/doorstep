@@ -26,6 +26,11 @@ Newest entries at the top of each section.
   - result: no failed channel, subject with the property name, body and button present, nothing «undefined».
 
   Against the old code the test reproduces the production failure: telegram and email failed.
+- **Shipped:** PR #360 merged as `43cfe9f`.
+  - Local `npm run test:all` **PASS 176 / FAIL 0 / SKIP 3** (demo origin, private demo catalog, pglast). CI `regression` green.
+  - Production deployment `dpl_Acq4LjrW5o6iDVJcmAQzWXwazwze` READY on app.welcomebnb.it.
+  - `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift.
+  - **To watch:** the next alert runs (08:00 / 17:00 / 03:00 Italy) should log `email` as `sent` in `notification_log`.
 
 ### «Utenti»: last activity with time, what it was, and the last 10 (Claude, 28 November 2026)
 

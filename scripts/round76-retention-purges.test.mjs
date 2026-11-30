@@ -189,7 +189,7 @@ assert.equal(purgeQueueRowAllowed({ bucket: 'property-images', path: 'a', reason
 const calls = [], deleted = [];
 const rows = [{ id: 1, bucket: 'documents', path: 'p/1.jpg', reason: 'filed_minimised', attempts: 0 }, { id: 2, bucket: 'receipts', path: 'r/1.pdf', reason: 'receipt_5y', attempts: 0 },
   { id: 3, bucket: 'receipts', path: 'r/2.pdf', reason: 'manual', attempts: 0 }];
-const out = await runStoragePurgePass(false, null, { get: async q => { assert.match(q, /bucket=in\.\(documents,receipts\)/); return rows; }, del: async q => { deleted.push(q); },
+const out = await runStoragePurgePass(false, null, { get: async q => { assert.match(q, /bucket=in\.\(documents,receipts,entry-media\)/); return rows; }, del: async q => { deleted.push(q); },
   fetch: async (url, init) => { calls.push([url.split('/object/')[1], JSON.parse(init.body).prefixes]); return { ok: true }; }, bump: async () => {} });
 assert.deepEqual(calls, [['documents', ['p/1.jpg']], ['receipts', ['r/1.pdf']]], 'one request per bucket; the other receipt is never sent');
 assert.deepEqual(deleted, ['storage_purge_queue?id=in.("1")', 'storage_purge_queue?id=in.("2")']);

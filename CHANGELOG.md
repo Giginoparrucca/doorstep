@@ -87,6 +87,21 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - New `round78-guest-steps-browser` (6 checks, the real `index.html` at 390 px): numbering, captions as text with fallback, lazy photos and viewer, tap-to-load video, no re-download on refresh, nothing stored, cleared on denial and by `clearGuestEntryView`.
   - Round 66 suites re-run green: `guest-entry-refresh(-browser)`, `round66-guest-entry-release`, `guest-room`, `entry-host-status-browser`, `round65-security-browser`.
 
+**Phase 4 — Chat, onboarding, demo (Claude Opus 5.5, in progress).**
+- **Chat (`api/_chat-context.js`).** When the same snapshot releases entry, the captions of the steps the guest can see join the protected context as `checkin_steps`: shared steps, then the resolved room's. Text only (step number, photo/video, IT/EN caption); no media path or URL ever reaches the model. Before release, nothing.
+- **Onboarding readiness (`lib/onboarding-readiness.js`).** At least one step counts as «check-in instructions» even with empty text. The three callers supply the count:
+  - the host checklist (`host-onboarding.js`, one head-count query as the host);
+  - the admin readiness report (one extra read for all properties);
+  - the nudge e-mails (one read per property).
+- **Demo — BLOCKED.**
+  - The demo project `wmegnnlmcrabndyzywmj` is about 30 migrations behind production: its newest is from Round 63. It lacks `host_can_write()` (Round 72) and everything after, so the Round 78 migration cannot be applied there on its own.
+  - The demo reset (`demo_reset_v1`) never deletes properties or their steps, so once the schema is current, 3 sample steps added once by a presenter will survive every reset.
+  - **Needs Daniele:** bringing the demo database up to date is a separate task (all migrations from Round 64 on, then demo smoke tests). Until then, prospects do not see the photo steps in the demo.
+- **Tests.**
+  - New `round78-chat-steps` (3 actual chat turns over the real handler and policy): no caption before release; released with room A → shared + room A, never room B, no path/URL; no room → shared only.
+  - `round51-readiness` extended: steps only → done; the admin report reads step counts in one query (5 reads, was 4).
+  - `onboarding-readiness`, `round51-nudges`, `onboarding-ui`, `onboarding-visibility` green.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1675,7 +1690,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 1 — Storage and table | in-progress — Claude Opus 5.5 (migration applied and verified; merge gate running) | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
 | 2 — Host editor | in-progress — Claude Opus 5.5 (built on Phase 1's branch while Phase 1 waits for CI; Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
 | 3 — Guest delivery | in-progress — Claude Opus 5.5 (built on Phase 2's branch, same waiver) | Signed URLs only when `allow_entry`, room-filtered. |
-| 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
+| 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
 | 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |
 

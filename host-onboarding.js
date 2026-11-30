@@ -102,9 +102,16 @@
     testBooking = tq.data && tq.data[0] || null;
     var hasTestCheckin = !!(ob && ob.test_checkin_done_at);
 
+    // Round 78: steps with photos count as check-in instructions.
+    var entryStepsCount = 0;
+    try {
+      var es = await sb.from('property_entry_steps').select('id', { count: 'exact', head: true }).eq('property_id', property.id);
+      if (es && !es.error && typeof es.count === 'number') entryStepsCount = es.count;
+    } catch (_) {}
+
     return {
       userId: userId,
-      property: property,
+      property: Object.assign({}, property, { entry_steps_count: entryStepsCount }),
       taxRules: Array.isArray(property.tax_rules) ? property.tax_rules : [],
       alloggiatiCreds: alloggiatiCreds,
       notificationSettings: notificationSettings,

@@ -110,12 +110,17 @@ export function readinessFor(prop, row, creds, ns) {
 // admin view, the nudge emails and the host checklist use one rule. No guest
 // data, no credentials (only whether some are saved).
 export async function readinessReport({ get }) {
-  const [props, rows, creds, settings] = await Promise.all([
+  const [props, rows, creds, settings, stepRows] = await Promise.all([
     get('properties?deleted_at=is.null&is_test=is.false&select=*&order=id.asc&limit=1000'),
     get('host_onboarding?select=user_id,property_id,first_seen_at,completed_at,test_checkin_done_at,skips,checklist_dismissed_at,nudge_24h_sent_at,nudge_72h_sent_at,nudges_opted_out&limit=5000'),
     get('host_alloggiati_credentials?select=property_id,verified_at&limit=5000'),
     get('host_notification_settings?select=host_id,push_enabled,telegram_enabled,email_mode&limit=5000'),
+    // Round 78: steps with photos count as check-in instructions.
+    get('property_entry_steps?select=property_id&limit=20000').catch(() => []),
   ]);
+  const stepsBy = new Map();
+  for (const s of stepRows || []) stepsBy.set(s.property_id, (stepsBy.get(s.property_id) || 0) + 1);
+  for (const p of props) p.entry_steps_count = stepsBy.get(p.id) || 0;
   const byKey = new Map(rows.map(r => [r.user_id + '|' + r.property_id, r]));
   const credBy = new Map(creds.map(c => [c.property_id, c]));
   const nsBy = new Map(settings.map(n => [n.host_id, n]));
@@ -161,6 +166,7 @@ export async function runNudgePass({ mode, now = new Date(), deps, appOrigin, se
       if (!prop || prop.deleted_at || prop.is_test || prop.owner_id !== row.user_id) { results.push({ ...r, outcome: 'skipped_property' }); continue; }
       const [creds] = await deps.get(`host_alloggiati_credentials?property_id=eq.${encodeURIComponent(prop.id)}&select=verified_at&limit=1`);
       const [ns] = await deps.get(`host_notification_settings?host_id=eq.${encodeURIComponent(row.user_id)}&select=push_enabled,telegram_enabled,email_mode&limit=1`);
+      try { prop.entry_steps_count = ((await deps.get(`property_entry_steps?property_id=eq.${encodeURIComponent(prop.id)}&select=id&limit=20`)) || []).length; } catch (_) { prop.entry_steps_count = 0; }
       const readiness = readinessFor(prop, row, creds, ns);
       const kind = force ? (force.kind || '24h') : selectNudge(row, readiness, now);
       if (!kind) { results.push({ ...r, outcome: readiness.ready ? 'ready' : 'not_due' }); continue; }

@@ -22,6 +22,40 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 
 **Next:** the executing agent recaps the round to Daniele in plain language and waits for his confirmation before Phase 1.
 
+### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
+
+**Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
+
+- **Why it happened.**
+  - The guest picks «Family / Couple» or «Group» and a party size at the start. Each person is saved as soon as their form is done; nothing requires the others to finish.
+  - The role «head» was fixed at the start, and the declared size was never stored. The «1 di N» count only worked where the booking locks the dates.
+  - Result: a head of group alone, which the portal rejects: «Capo Gruppo o Capo Famiglia con Ospiti Mancanti».
+  - **10 of 92** heads of family/group in production never had a companion.
+- **1. Type decided at filing** (`lib/alloggiati-records.js` `buildBatch`, shared by the console, the automatic send and the support tools).
+  - A head or group leader with nobody else in the batch is filed as **single (16)**.
+  - A single with companions is filed as head (17), or as group leader (18) when the companions are group members.
+  - Stored data is unchanged. The synthetic Alloggiati golden files are byte-identical.
+- **2. Declared party size stored and correctable.**
+  - New column `checkins.party_size`: smallint 1–50, NULL on companions and older rows. Migration `20261129100000_checkins_party_size.sql`, applied to production with `apply_migration` *before* the code. Recorded as `checkins_party_size` (version 20261130094522); column and constraint verified.
+  - The first guest sends it. The gateway allows and validates it, returns it in `checkin_list`, and stores it after the atomic entry-code save too.
+  - New gateway action `party_size_set { count }`:
+    - only from a link tied to a booking;
+    - never below the guests already registered;
+    - stored on the first guest's row, even after filing;
+    - rate-limited like other check-in writes.
+  - Guest app:
+    - the «missing guests» count uses the declared size on every property;
+    - the incomplete banner offers «In realtà siamo di meno», with a choice from those registered up to the declared size minus one;
+    - a companion's form offers «Gli altri non vengono? Siamo solo in N: termina qui». It finishes through the same completion steps (`_finishCheckinFlow`), now shared with the last guest's save.
+- **3. Host told in time.**
+  - Console: «⚠ N ospiti mancanti» chip on the first guest's row, with a tooltip on what to do.
+  - The 18:00 heads-up alert, which now actually arrives (#360), also names bookings with guests missing: «Stanotte verranno inviati solo gli ospiti registrati…». The original no-check-in wording is unchanged.
+- **Limit.** On properties with entry codes, the roster's expected count is not changed by `party_size_set`. A host whose guests said «siamo di meno» there still releases access with «Rilascia accesso».
+- **Incident.** The session's container was restarted mid-work. The uncommitted changes were rebuilt from the recorded edits, and the production migration had already been applied and stays.
+- **Tests.**
+  - New `party-size` (21 checks): filing types for all 6 cases, input untouched; the alert's incomplete-booking finder; gateway fields, validation 1–50, `party_size_set` (allowed, below registered, invalid, property-only link, rate-limited); guest-app counting and buttons; console chip; migration.
+  - `guest-checkin-prompt-browser`: a property without locked dates shows «1 di 3». «In realtà siamo di meno» offers 1–2; choosing 1 sends `party_size_set`, and the prompt and banner disappear.
+
 ### Alloggiati alerts actually reach hosts (Claude, 29 November 2026)
 
 **Daniele:** «this host got another error. how can we prevent such errors? hosts forget to check and then if they find out there was an error they can blame us» (booking ANT-SF2KXZ: rejected on 28 Nov 03:00, «Capo Gruppo o Capo Famiglia con Ospiti Mancanti»).

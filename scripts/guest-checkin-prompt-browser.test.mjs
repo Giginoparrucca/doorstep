@@ -88,8 +88,52 @@ try {
     assert.deepEqual(errors, [], c.label + ': no page errors');
     await context.close();
   }
+  // 29 Nov 2026 — a declared party (party_size) counts on any property, and
+  // the guest can say there are fewer of them.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const errors = []; let tokenId = 0; const sizes = [];
+    const reply = { property: { id: pid, name: 'Fictional House', host_names: 'Fictional Host' },
+      stay: { arrival_date: '2099-03-10', departure_date: '2099-03-14', guest_count: null, dates_locked: false } };
+    const guests = [{ ...head, party_size: 3 }];
+    await context.route('**/*', async route => {
+      const u = new URL(route.request().url());
+      if (u.origin !== origin) return route.fulfill({ contentType: 'application/json', body: '[]' });
+      if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+      if (u.pathname === '/app-config.js') return route.fulfill({ contentType: 'text/javascript', body: `window.WELCOME_BNB_CONFIG=${JSON.stringify({ mode: 'production', projectRef: 'abcdefghijklmnopqrst', supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co', publicKey: 'fictional-public', allowedOrigins: [origin], appOrigin: origin })}` });
+      if (u.pathname === '/api/guest-token') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'fictional-token-' + (++tokenId), expires_at: '2099-01-01T00:00:00Z' }) });
+      if (u.pathname === '/api/guest') {
+        const b = route.request().postDataJSON();
+        let data = {};
+        if (b.action === 'property') data = structuredClone(reply);
+        if (b.action === 'history' || b.action === 'poll') data = { messages: [] };
+        if (b.action === 'checkin_list') data = { guests: structuredClone(guests) };
+        if (b.action === 'party_size_set') { sizes.push(b.count); data = { party_size: b.count, registered: 1 }; }
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+      }
+      if (['/app-bootstrap.js', '/lib/cover-layout.js', '/lib/guest-entry-refresh.js', '/lib/codice-fiscale.js', '/vendor/supabase-2.118.0.js'].includes(u.pathname)) return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(new URL('.' + u.pathname, root), 'utf8') });
+      return route.fulfill({ body: '' });
+    });
+    const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
+    await page.goto(origin + '/?p=' + pid + '&b=BOOK-P');
+    await page.waitForFunction(() => _checkinPromptState != null, null, { timeout: 30000 });
+    assert.match(await page.locator('#checkinCtaTitle').textContent(), /1 di 3 ospiti/, 'declared size counts without locked dates');
+    await page.locator('#checkinCtaBtn').click();
+    await page.locator('#partySizeFixBtn').click();
+    assert.deepEqual(await page.locator('#partySizeSelect option').allTextContents(), ['1', '2'], 'never below those registered');
+    await page.locator('#partySizeSelect').selectOption('1');
+    await page.locator('#partySizeConfirm').click();
+    await page.waitForFunction(() => _checkinPromptState === 'done');
+    assert.deepEqual(sizes, [1], 'the correction reaches the server');
+    assert.equal(await page.locator('#checkinReopenBanner').count(), 0, 'banner gone');
+    assert.equal(await page.locator('#checkinCta').isVisible(), false, 'prompt gone: the party is complete');
+    assert.deepEqual(errors, [], 'party size: no page errors');
+    await context.close();
+  }
+  // In the form: «Siamo solo in N: termina qui» on a companion's step.
+  assert.ok(/stopBox\.style\.display = showStop \? 'block' : 'none'/.test(html) && /const showStop = !isMain && totalGuests > 1 && savedSoFar > 0;/.test(html), 'finish-here on companions only, after a save');
   // Both completion paths end the prompt.
   assert.ok(/getElementById\('checkinBadge'\)\.style\.display = 'none';\s*setCheckinPromptState\('done'\);/.test(html), 'submit success hides the prompt');
   assert.ok(/setCheckinPromptState\('done'\);\s*\/\/ 6\. Default to welcome tab/.test(html), 'welcome-back state hides the prompt');
-  console.log('PASS guest check-in prompt: card under the hero + highlighted nav tab until the party is complete (future / today / passed arrival, partial party), hidden for a complete party and after completion, button opens check-in, IT/EN; fictional HTTP only.');
+  console.log('PASS guest check-in prompt (+ declared party size on any property, «In realtà siamo di meno»): card under the hero + highlighted nav tab until the party is complete (future / today / passed arrival, partial party), hidden for a complete party and after completion, button opens check-in, IT/EN; fictional HTTP only.');
 } finally { await browser.close(); }

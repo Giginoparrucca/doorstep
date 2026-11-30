@@ -129,6 +129,20 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - `round78-guest-steps` +1 (`valid_until` only when released; `server_now` always).
   - Re-run green: `round66-guest-entry-release`, `guest-room`, `round74-entry-lifetime`, `entry-round66-release`, `entry-release-loader`, `round66-fixed-code-browser`, `round65-consent-browser`, `guest-stay-dates-browser`, `guest-language-wifi-browser`, `guest-checkin-prompt-browser`, `guest-partial-party-browser`, `round78-guest-steps-browser`.
 
+**Phase 6 — Tests and close (Claude Opus 5.5, in progress).**
+- **Host guide (`host-guides.js`, Property Details), 3 new IT/EN questions:** how to add photo/video steps (limits 10 + 5 per room, 60 s); when guests see them (only after check-in, with the codes; shared + own room; they stay on screen with no signal); what not to photograph (the code, people, plates; photos resized and GPS removed).
+- **Real-device checks — needs Daniele.** These cannot be faked in a test browser. Use a test property or the demo, never a real guest booking.
+  1. **iPhone, Safari, photo.** Console → Proprietà → ✏️ Modifica → «📷 Scatta foto» → take a photo of a door → Salva. Expected: the step appears with the photo. Open the guest link of a test booking that has completed check-in: the photo shows as «Passaggio 1».
+  2. **iPhone, Safari, video.** «🎬 Registra video», 10–20 s → Salva.
+     - If the app says «Questo video non si apre qui…», the iPhone records HEVC: set Impostazioni → Fotocamera → Formati → **Più compatibile** and record again.
+     - Note which message appears, if any.
+  3. **Android, Chrome, playback of that iPhone video.** Open the same guest link and tap ▶. Expected: it plays. If it does not, write it in the CHANGELOG (then MOV/HEVC must be refused at upload).
+  4. **Desktop Chrome, same video.** Expected: it plays.
+  5. **Android, Chrome, upload.** Add one photo and one video from an Android phone. Expected: both save and show to the guest.
+  6. **Slow connection.** In desktop Chrome, DevTools → Network → «Slow 3G», open the guest link. Expected: the list and captions appear first, photos load as you scroll, the video loads only after tapping ▶.
+  7. **Offline at the door.** On a phone, open the released guest link, then airplane mode. Expected: code, text and photos stay, with «Offline — ultimo aggiornamento alle HH:MM». Turn airplane mode off: the badge disappears.
+- **Still blocked: the demo** (Phase 4). The demo database is ~30 migrations behind and needs a separate update before it can show photo steps.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1719,7 +1733,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 3 — Guest delivery | in-progress — Claude Opus 5.5 (built on Phase 2's branch, same waiver) | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | in-progress — Claude Opus 5.5 | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
-| 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |
+| 6 — Tests and close | in-progress — Claude Opus 5.5 (guide text done; real-device checks need Daniele) | Full suite, real-device checklist, host guide IT/EN. |
 
 ### Previous round — Round 63 (paused — blocked on provider, 30 November 2026)
 

@@ -13,6 +13,35 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 
 **Confirmed by Daniele on 30 November 2026** («Go ahead») after the plain-language recap. The phase table is in **Current round — in-flight** below; phases continue without per-phase approval, each behind its own test gate.
 
+**Phase 1 — Storage and table (Claude Opus 5.5).**
+- **Migration `supabase/migrations/20261130120000_round78_entry_steps.sql`.**
+  - Table `property_entry_steps`: `id`, `property_id`, `room_id` NULL = shared (→ `property_rooms`, cascade), `position`, `media_type` photo/video, `media_path`, `poster_path`, `caption_it`/`caption_en` (single line, ≤ 200), timestamps.
+  - File paths are fixed by property and step id: a step cannot point at another property's or another step's file. A poster is allowed only for a video.
+  - The guard trigger checks that the room belongs to the same property and is not deleted. It enforces **10 shared + 5 per room** under a per-property lock. `id` and `property_id` cannot be changed.
+  - Deleting a step, replacing its file, soft-deleting its room or deleting the property queues the files in `storage_purge_queue` (reason `entry_step_removed`). The queue rule is extended for `entry-media` with that reason only. The purge worker (`api/send-arrival-reminders.js`) drains `entry-media` too.
+- **Access.**
+  - RLS on. **Explicit GRANT** SELECT/INSERT/UPDATE/DELETE to `authenticated`; ALL to `service_role`. Everything revoked from PUBLIC/`anon`.
+  - Owner-only policies, plus Round 72 restrictive `host_can_write()` on writes. Admin read only.
+  - The 3 trigger functions are SECURITY DEFINER with `search_path = pg_catalog`; execute is revoked from PUBLIC/anon/authenticated.
+- **Bucket `entry-media`: private**, 50 MB, `image/jpeg`, `video/mp4`, `video/quicktime`.
+  - Storage policies: owner-only (admin read); object names must match `{property}/{step}.jpg|.mp4|.mov|-poster.jpg`; writes need `host_can_write`. No `anon` policy.
+  - The public `property-images` bucket is not used.
+- **Tests: new `round78-entry-steps-db`** (12 checks), the real migration run twice in PGlite. **Writes run as the real `authenticated` host** (role + JWT subject): the insert/update returns the row, so there is no silent 0-row write. Also checked:
+  - another host: 0 rows / RLS error;
+  - `anon`: permission denied;
+  - read-only account: refused;
+  - admin: read only;
+  - fixed paths, poster rule and captions;
+  - the 11th shared and 6th room step refused (also when moving a step into a full room); a room of another property or a deleted room refused;
+  - room deletion, step deletion, file replacement and property deletion all queue the files;
+  - bucket settings and storage policies (bad names, another host's folder, anon, read-only);
+  - the worker deletes `entry-media` files only with the step reason.
+- **Production.**
+  - Applied with `apply_migration` (`round78_entry_steps`, version 20261130122441).
+  - Verified: RLS on; grants exactly as above; 8 table policies and 4 storage policies; bucket private/50 MB/3 types; queue check extended; 3 triggers present; `authenticated` cannot execute them.
+  - **Schema-drift lookup** through `list_applied_migrations()` (the RPC the live test calls): **50/50 committed migration names found**, `round78_entry_steps` included. The live test itself needs the service key, which is absent here.
+  - Anonymous probe with the public key: REST read/insert → 401 permission denied; public object URL → 400; list → empty.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1598,7 +1627,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Storage and table | in-progress — Claude Opus 5.5 | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
+| 1 — Storage and table | in-progress — Claude Opus 5.5 (migration applied and verified; merge gate running) | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
 | 2 — Host editor | pending | `host-entry-steps.js` in the property editor. |
 | 3 — Guest delivery | pending | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |

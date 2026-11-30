@@ -141,6 +141,7 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
     - **checkout + 2 h clears on the server clock with the phone 1 day behind and 1 day ahead, while offline**;
     - nothing persisted after the full session.
   - `round78-guest-steps` +1 (`valid_until` only when released; `server_now` always).
+  - `entry-submission-browser` updated: a failed read now keeps the allowed view (it used to assert clearing), and the next denial clears it.
   - Re-run green: `round66-guest-entry-release`, `guest-room`, `round74-entry-lifetime`, `entry-round66-release`, `entry-release-loader`, `round66-fixed-code-browser`, `round65-consent-browser`, `guest-stay-dates-browser`, `guest-language-wifi-browser`, `guest-checkin-prompt-browser`, `guest-partial-party-browser`, `round78-guest-steps-browser`.
 
 **Phase 6 — Tests and close (Claude Opus 5.5, in progress).**

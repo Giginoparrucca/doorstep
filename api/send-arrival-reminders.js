@@ -448,9 +448,10 @@ function pgrestDELETE(path) {
 //   - Must NEVER throw out of its body. A thrown error here would
 //     short-circuit the handler's response to passes A/B that already
 //     succeeded. Every network call is wrapped.
-//   - The queue table allows bucket 'documents', and bucket 'receipts' only
+//   - The queue table allows bucket 'documents', bucket 'receipts' only
 //     with reason 'receipt_5y' (Round 76: Alloggiati receipts deleted 5
-//     years after filing, Annex B). The same rule is applied again in JS
+//     years after filing, Annex B), and bucket 'entry-media' only with
+//     reason 'entry_step_removed' (Round 78: check-in step photos/videos). The same rule is applied again in JS
 //     (purgeQueueRowAllowed) so no other receipt can reach the Storage API.
 //   - On HTTP 2xx, the queue rows for those paths are deleted. A path
 //     that no longer exists in storage counts as done — the Storage API
@@ -461,7 +462,9 @@ function pgrestDELETE(path) {
 // ══════════════════════════════════════════════════════════════════════
 export function purgeQueueRowAllowed(r) {
   return !!r && typeof r.path === 'string' && !!r.path &&
-    (r.bucket === 'documents' || (r.bucket === 'receipts' && r.reason === 'receipt_5y'));
+    (r.bucket === 'documents' || (r.bucket === 'receipts' && r.reason === 'receipt_5y')
+      // Round 78: files of deleted/replaced check-in steps (host media, not guest data).
+      || (r.bucket === 'entry-media' && r.reason === 'entry_step_removed'));
 }
 
 export async function runStoragePurgePass(dry, onlyPaths = null, deps = {}) {
@@ -471,7 +474,7 @@ export async function runStoragePurgePass(dry, onlyPaths = null, deps = {}) {
   let queueRows;
   try {
     queueRows = await get(
-      'storage_purge_queue?bucket=in.(documents,receipts)' +
+      'storage_purge_queue?bucket=in.(documents,receipts,entry-media)' +
       '&attempts=lt.5' +
       (onlyPaths ? '&path=in.(' + encodeURIComponent(onlyPaths.map(p => JSON.stringify(p)).join(',')) + ')' : '') +
       '&select=id,bucket,path,reason,attempts' +
@@ -486,7 +489,7 @@ export async function runStoragePurgePass(dry, onlyPaths = null, deps = {}) {
   if (safeRows.length === 0) return out;
   if (dry) return out;
 
-  for (const bucket of ['documents', 'receipts']) {
+  for (const bucket of ['documents', 'receipts', 'entry-media']) {
     const rows = safeRows.filter(r => r.bucket === bucket);
     if (!rows.length) continue;
     // Supabase bulk-remove — DELETE /storage/v1/object/<bucket> with body

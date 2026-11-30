@@ -7,20 +7,11 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
-### Round 78 — Photos and videos in the check-in instructions (planned, awaiting confirmation)
+### Round 78 — Photos and videos in the check-in instructions (Claude, from 30 November 2026)
 
 Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_media.md`. Decisions taken by Daniele: D1 video by direct upload (max 60 s / 50 MB); D2 every step unlocks only after check-in (Round 66 gate); D3 steps can be shared or per room; D4 option A — the entry view is no longer wiped when the guest switches app or loses signal (nothing stored on the phone; still cleared on denial, scope change and checkout + 2 h).
 
-| Phase | Status |
-|---|---|
-| 1 — Storage and table | pending |
-| 2 — Host editor | pending |
-| 3 — Guest delivery | pending |
-| 4 — Chat, onboarding, demo | pending |
-| 5 — Keep the entry view at the door (D4 = A) | pending |
-| 6 — Tests and close | pending |
-
-**Next:** the executing agent recaps the round to Daniele in plain language and waits for his confirmation before Phase 1.
+**Confirmed by Daniele on 30 November 2026** («Go ahead») after the plain-language recap. The phase table is in **Current round — in-flight** below; phases continue without per-phase approval, each behind its own test gate.
 
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
@@ -1601,7 +1592,24 @@ Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate r
 
 ### Current round — in-flight
 
+**Round 78 — Photos and videos in the check-in instructions**
+
+Daniele confirmed on 30 November 2026 after the plain-language recap. Specification: `PLAN_round78_entry_media.md`. Decisions D1–D4 are in the plan.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Storage and table | in-progress — Claude Opus 5.5 | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
+| 2 — Host editor | pending | `host-entry-steps.js` in the property editor. |
+| 3 — Guest delivery | pending | Signed URLs only when `allow_entry`, room-filtered. |
+| 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
+| 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
+| 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |
+
+### Previous round — Round 63 (paused — blocked on provider, 30 November 2026)
+
 **Round 63 — iReservation Native API Integration**
+
+Paused when Round 78 opened: Phase 3 is blocked on the provider and on a confirmed physical mapping. It can resume later from Phase 3; phases and attribution are preserved unchanged.
 
 Daniele confirmed implementation on 24 October 2026 after the plain-language recap. Specification: `PLAN_round63_ireservation_native_api.md`. Existing iCal remains authoritative until comparison/cutover gates pass.
 

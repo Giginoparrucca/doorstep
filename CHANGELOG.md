@@ -68,6 +68,12 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   3. for new steps: upload to `entry-media/{property}/{step}.jpg|mp4|mov` (+ `-poster.jpg`), then insert.
 
   A failed insert removes its own uploads; a 0-row update or delete is an error. Admin view and read-only accounts cannot add or edit. Loading failures show «Passaggi non disponibili» instead of throwing. Labels follow the console language.
+- **Gate.**
+  - Local full suite on this code: **PASS 178 / FAIL 1 / SKIP 3**. The failure is the named container-only `share-browser`; it passes in CI. Skips: demo origin, private demo catalog, pglast.
+  - Phase 2 tests: `round78-host-steps-browser` 18 checks at 390/1280 + console wiring. `property-edit-browser` and `unsaved-forms-browser` now load the new script.
+  - CI `regression` **green**.
+- **Shipped:** PR #363 merged as `e6af303`. Production `host-console.html` and `host-entry-steps.js` are identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
+- **Note:** hosts can now add steps, but guests see them only once Phase 3 ships.
 
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
@@ -1655,7 +1661,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | Phase | Status | Where / test gate |
 |---|---|---|
 | 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
-| 2 — Host editor | in-progress — Claude Opus 5.5 (Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
+| 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
 | 3 — Guest delivery | pending | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |

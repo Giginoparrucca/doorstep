@@ -8656,7 +8656,7 @@ function renderCheckins() {
       // rows; otherwise we show the next computed due time via
       // AllogRecords.autofileDueAt.
       const autofileChip = _renderAutofileRowChip(c, it);
-      const partyChip = _partyMissingChip(c, it);
+      const partyChip = typeof _partyMissingChip === 'function' ? _partyMissingChip(c, it) : '';
       // Round 68 — older check-ins saved before residence became required.
       const residenceChip = (c.residence_country || '').trim() ? ''
         : `<span class="residence-missing-chip" style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:0.62rem;font-weight:600;background:rgba(200,150,50,0.15);color:#7a5200;">${h('chip_missing_residence')}</span>`;

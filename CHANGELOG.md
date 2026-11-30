@@ -157,6 +157,14 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   6. **Slow connection.** In desktop Chrome, DevTools → Network → «Slow 3G», open the guest link. Expected: the list and captions appear first, photos load as you scroll, the video loads only after tapping ▶.
   7. **Offline at the door.** On a phone, open the released guest link, then airplane mode. Expected: code, text and photos stay, with «Offline — ultimo aggiornamento alle HH:MM». Turn airplane mode off: the badge disappears.
 - **Still blocked: the demo** (Phase 4). The demo database is ~30 migrations behind and needs a separate update before it can show photo steps.
+- **Gate (Phases 4–6, PR #365).**
+  - Local full suite: **PASS 180 / FAIL 2 / SKIP 3**.
+    - `share-browser`: the named container-only failure; it passes in CI.
+    - `entry-submission-browser`: it still asserted the old Round 66 «failed read clears» rule. Updated to D4 = A, and it passes IT/EN × 390/1440.
+    - Skips: demo origin, private demo catalog, pglast.
+  - First CI run **PASS 181 / FAIL 1** (that same test). After the fix, CI `regression` **green**.
+- **Shipped:** PR #365 merged as `489d7ce`. Production `index.html`, `lib/guest-entry-refresh.js`, `host-onboarding.js` and `host-guides.js` are identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
+- **Round 78 status:** everything is live for hosts and guests. It stays open for (1) the real-device checks (Daniele) and (2) the demo database update, needed before the demo can show photo steps.
 
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
@@ -1746,9 +1754,9 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
 | 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
 | 3 — Guest delivery | shipped — PR #364 (`cbce814`) — Claude Opus 5.5 | `/api/guest` signs private links only when `allow_entry`, shared + resolved room; numbered list, viewer, tap-to-load video, nothing stored. |
-| 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
-| 5 — Keep the entry view at the door (D4 = A) | in-progress — Claude Opus 5.5 | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
-| 6 — Tests and close | in-progress — Claude Opus 5.5 (guide text done; real-device checks need Daniele) | Full suite, real-device checklist, host guide IT/EN. |
+| 4 — Chat, onboarding, demo | **Phase 4a shipped** — PR #365 (`489d7ce`) — Claude Opus 5.5: chat captions + readiness. **Demo blocked** (demo database ~30 migrations behind; needs a separate update) | Protected chat context, readiness, demo steps. |
+| 5 — Keep the entry view at the door (D4 = A) | shipped — PR #365 (`489d7ce`) — Claude Opus 5.5 | View kept on hidden/offline/failed refresh; cleared on denial, scope change and server-clock checkout + 2 h; nothing persisted. |
+| 6 — Tests and close | **partial** — PR #365 (`489d7ce`) — Claude Opus 5.5: full suite + CI green, host guide IT/EN. **Real-device checks pending — needs Daniele** (checklist above). | Full suite, real-device checklist, host guide IT/EN. |
 
 ### Previous round — Round 63 (paused — blocked on provider, 30 November 2026)
 

@@ -45,9 +45,10 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - Local full suite: **PASS 177 / FAIL 1 / SKIP 3** (skips: demo origin, private demo catalog, pglast).
     - The failure is the named container-only `share-browser` (Chromium 1243 vs Playwright 1.56.1, see #361); it passes in CI.
     - The first run also failed `round76-retention-purges`: it pinned the purge read to `documents,receipts`. Updated to the new list; it still checks that no other receipt is ever sent.
-  - CI `regression` failed **three times before any test ran**: the GitHub runner could not reach `archive.ubuntu.com` («Could not wait for server fd — Resource temporarily unavailable») while `playwright install --with-deps chromium` fetched optional fonts, hitting the 5-minute step limit.
-    - It is an external outage, not a test failure. Runs on main earlier the same day installed fine. Retrying.
-  - **Daniele (30 Nov):** «can you proceed with next phase while waiting?». Phase 2 is built on Phase 1's branch; Phase 1 still merges first, after a real green CI.
+  - CI `regression` failed **four times before any test ran**: the GitHub runner could not reach `archive.ubuntu.com` while `playwright install --with-deps chromium` fetched optional fonts, hitting the 5-minute step limit. An external outage.
+  - **Daniele: «make the change to skip the fonts».** `.github/workflows/regression.yml` now runs `playwright install chromium` without `--with-deps`. The runner image already has every Chromium library; only optional CJK/Thai fonts came from Ubuntu. After that, CI was **green**, with the tests really run.
+  - **Daniele: «can you proceed with next phase while waiting?»** Phases 2 and 3 were built on Phase 1's branch while it waited; each keeps its own gate and merges in order.
+- **Shipped:** PR #362 merged as `49de38d`. Production deployment `dpl_Fek1zmuheqC18JbwgqChLBub8cmz` READY. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
 
 **Phase 2 — Host editor (Claude Opus 5.5, in progress).**
 - **New `host-entry-steps.js`** (vanilla, no modules). Mounted in Property → Check-in instructions as «Passaggi con foto / Steps with photos».
@@ -67,6 +68,12 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   3. for new steps: upload to `entry-media/{property}/{step}.jpg|mp4|mov` (+ `-poster.jpg`), then insert.
 
   A failed insert removes its own uploads; a 0-row update or delete is an error. Admin view and read-only accounts cannot add or edit. Loading failures show «Passaggi non disponibili» instead of throwing. Labels follow the console language.
+- **Gate.**
+  - Local full suite on this code: **PASS 178 / FAIL 1 / SKIP 3**. The failure is the named container-only `share-browser`; it passes in CI. Skips: demo origin, private demo catalog, pglast.
+  - Phase 2 tests: `round78-host-steps-browser` 18 checks at 390/1280 + console wiring. `property-edit-browser` and `unsaved-forms-browser` now load the new script.
+  - CI `regression` **green**.
+- **Shipped:** PR #363 merged as `e6af303`. Production `host-console.html` and `host-entry-steps.js` are identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
+- **Note:** hosts can now add steps, but guests see them only once Phase 3 ships.
 
 **Phase 3 — Guest delivery (Claude Opus 5.5, in progress).**
 - **Server (`api/guest.js`).** The property response adds `entry_steps` **only when `entry_release.allow_entry` is true**, from the same single snapshot as the codes.
@@ -86,6 +93,13 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - New `round78-guest-steps` (8 checks, the actual signed-token handler and Round 66 policy over fictional transport): released order and room filter with a forged room ignored; not released → count only, nothing signed; booking without a room → shared only; conflicting room → no entry, no links; token of another property → only that property's read; expired session / walk-in → nothing; signing failure; URL shape.
   - New `round78-guest-steps-browser` (6 checks, the real `index.html` at 390 px): numbering, captions as text with fallback, lazy photos and viewer, tap-to-load video, no re-download on refresh, nothing stored, cleared on denial and by `clearGuestEntryView`.
   - Round 66 suites re-run green: `guest-entry-refresh(-browser)`, `round66-guest-entry-release`, `guest-room`, `entry-host-status-browser`, `round65-security-browser`.
+- **Gate.**
+  - Local full suite: **PASS 179 / FAIL 2 / SKIP 3**.
+    - `share-browser`: the named container-only failure.
+    - `round67-ropa`: the `index.html` line citations in `docs/compliance/ROPA.md` moved (now 1508 / 4770 / 4392); fixed, and the test passes.
+    - Skips: demo origin, private demo catalog, pglast.
+  - CI `regression` **green** after the fix.
+- **Shipped:** PR #364 merged as `cbce814`. Production `index.html` is identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
 
 **Phase 4 — Chat, onboarding, demo (Claude Opus 5.5, in progress).**
 - **Chat (`api/_chat-context.js`).** When the same snapshot releases entry, the captions of the steps the guest can see join the protected context as `checkin_steps`: shared steps, then the resolved room's. Text only (step number, photo/video, IT/EN caption); no media path or URL ever reaches the model. Before release, nothing.
@@ -1728,9 +1742,9 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Storage and table | in-progress — Claude Opus 5.5 (migration applied and verified; merge gate running) | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
-| 2 — Host editor | in-progress — Claude Opus 5.5 (built on Phase 1's branch while Phase 1 waits for CI; Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
-| 3 — Guest delivery | in-progress — Claude Opus 5.5 (built on Phase 2's branch, same waiver) | Signed URLs only when `allow_entry`, room-filtered. |
+| 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
+| 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
+| 3 — Guest delivery | shipped — PR #364 (`cbce814`) — Claude Opus 5.5 | `/api/guest` signs private links only when `allow_entry`, shared + resolved room; numbered list, viewer, tap-to-load video, nothing stored. |
 | 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | in-progress — Claude Opus 5.5 | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
 | 6 — Tests and close | in-progress — Claude Opus 5.5 (guide text done; real-device checks need Daniele) | Full suite, real-device checklist, host guide IT/EN. |

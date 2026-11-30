@@ -992,22 +992,31 @@ async function maybeFireDailyAlerts(prop, perTickCounts, opts = {}) {
       const resvRows = resv.ok ? await resv.json() : [];
       if (resvRows.length > 0) {
         const codes = resvRows.map(r => r.booking_code).filter(Boolean);
-        let noCheckin = 0;
+        let noCheckin = 0, incomplete = 0;
         if (codes.length > 0) {
           const inList = codes.map(x => `"${x}"`).join(',');
           const chk = await pgrestGET(
             `checkins?property_id=eq.${encodeURIComponent(prop.id)}` +
             `&booking_code=in.(${encodeURIComponent(inList)})` +
-            '&is_test=eq.false&deleted_at=is.null&select=booking_code'
+            '&is_test=eq.false&deleted_at=is.null&select=booking_code,guest_type,party_size'
           );
-          const seen = new Set(chk.ok ? (await chk.json()).map(r => r.booking_code) : []);
+          const rowsChk = chk.ok ? await chk.json() : [];
+          const seen = new Set(rowsChk.map(r => r.booking_code));
           noCheckin = codes.filter(c => !seen.has(c)).length;
+          // 29 Nov 2026 — bookings whose first guest declared more people than registered.
+          incomplete = partyIncompleteCodes(rowsChk).length;
         }
-        if (noCheckin > 0) {
-          await _sendAutofileAlert(prop, 'heads_up', {
-            en: `ℹ ${noCheckin} booking${noCheckin === 1 ? '' : 's'} arriving today at ${prop.name || 'your property'} ha${noCheckin === 1 ? 'sn\'t' : 've not'} checked in. ${noCheckin === 1 ? 'It' : 'They'} can't be filed tonight.`,
-            it: `ℹ ${noCheckin} prenotazion${noCheckin === 1 ? 'e' : 'i'} in arrivo oggi a ${prop.name || 'la tua struttura'} non ${noCheckin === 1 ? 'ha' : 'hanno'} fatto il check-in. Non ${noCheckin === 1 ? 'è' : 'sono'} inviabil${noCheckin === 1 ? 'e' : 'i'} stanotte.`,
-          });
+        if (noCheckin > 0 || incomplete > 0) {
+          const en = [], it = [];
+          if (noCheckin > 0) {
+            en.push(`ℹ ${noCheckin} booking${noCheckin === 1 ? '' : 's'} arriving today at ${prop.name || 'your property'} ha${noCheckin === 1 ? 'sn\'t' : 've not'} checked in. ${noCheckin === 1 ? 'It' : 'They'} can't be filed tonight.`);
+            it.push(`ℹ ${noCheckin} prenotazion${noCheckin === 1 ? 'e' : 'i'} in arrivo oggi a ${prop.name || 'la tua struttura'} non ${noCheckin === 1 ? 'ha' : 'hanno'} fatto il check-in. Non ${noCheckin === 1 ? 'è' : 'sono'} inviabil${noCheckin === 1 ? 'e' : 'i'} stanotte.`);
+          }
+          if (incomplete > 0) {
+            en.push(`⚠ ${incomplete} booking${incomplete === 1 ? ' has' : 's have'} guests missing: the first guest declared more people than registered. Only the registered guests will be filed tonight; ask the others to complete check-in, or register them yourself.`);
+            it.push(`⚠ In ${incomplete} prenotazion${incomplete === 1 ? 'e mancano' : 'i mancano'} ospiti: il primo ospite ne ha dichiarati più di quelli registrati. Stanotte verranno inviati solo gli ospiti registrati; chiedi agli altri di completare il check-in oppure registrali tu.`);
+          }
+          await _sendAutofileAlert(prop, 'heads_up', { en: en.join(' '), it: it.join(' ') });
         }
       }
       toStamp.heads_up = todayRome;
@@ -1102,6 +1111,19 @@ async function _fireRowAlert(prop, ids, kind) {
       { autofile_last_alert_at: new Date().toISOString() },
     );
   } catch (e) { console.warn('[autofile_tick] row alert', kind, 'failed:', e.message); }
+}
+
+// Booking codes whose first guest declared more people (party_size) than the
+// rows registered (29 Nov 2026). rows: [{ booking_code, guest_type, party_size }].
+export function partyIncompleteCodes(rows) {
+  const by = new Map();
+  for (const r of rows || []) { if (!r.booking_code) continue; if (!by.has(r.booking_code)) by.set(r.booking_code, []); by.get(r.booking_code).push(r); }
+  const out = [];
+  for (const [code, list] of by) {
+    const main = list.find(r => ['single', 'head', 'group'].includes(r.guest_type));
+    if (main && Number.isInteger(main.party_size) && main.party_size > list.length) out.push(code);
+  }
+  return out;
 }
 
 async function _sendAutofileAlert(prop, kind, texts) {

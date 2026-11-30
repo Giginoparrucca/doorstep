@@ -175,7 +175,7 @@ export default async function handler(req, res) {
     // Round 74 (audit WBNB-Y002): check-in writes and analytics are capped per
     // caller address (and per booking for writes), reserved atomically; an
     // unreachable counter falls back to a bounded per-instance limit.
-    if (['checkin_insert', 'checkin_update', 'track_event'].includes(action)) {
+    if (['checkin_insert', 'checkin_update', 'party_size_set', 'track_event'].includes(action)) {
       const who = clientKey(req);
       const rules = action === 'track_event'
         ? [{ scope: 'event_address', key: who, limit: LIMITS.event_address }]
@@ -186,6 +186,7 @@ export default async function handler(req, res) {
     }
     if (action === 'checkin_insert')   return await doCheckinInsert(res, propertyId, bookingCode, sessionId, body, isTest);
     if (action === 'checkin_update')   return await doCheckinUpdate(res, propertyId, bookingCode, sessionId, body, isTest, v.payload.exp);
+    if (action === 'party_size_set')   return await doPartySizeSet(res, propertyId, bookingCode, body, isTest);
     if (action === 'checkin_lookup')   return await doCheckinLookup(res, propertyId, sessionId, body, isTest, req);
     if (action === 'upload_url')       return await doUploadUrl(res, propertyId, sessionId, body, isTest, req);
     if (action === 'consent_withdraw') return await doConsentWithdraw(res, propertyId, body);
@@ -423,6 +424,7 @@ const CHECKIN_WRITE_FIELDS = [
   'id_photo_path', 'docs_status',
   'residence_country', 'residence_place',
   'fiscal_code', 'residence_address', 'residence_postcode', 'residence_province', 'invoice_email',
+  'party_size', // 29 Nov 2026 — declared by the first guest
 ];
 // Columns we return to the guest for the welcome-back + edit flows.
 // Deliberately omits id_photo_path — guest never needs the storage key.
@@ -434,7 +436,7 @@ const CHECKIN_READ_FIELDS = [
   'docs_status', 'alloggiati_status', 'filed_at',
   'checkin_reopened_at', 'residence_country', 'residence_place',
   'fiscal_code', 'residence_address', 'residence_postcode', 'residence_province', 'invoice_email',
-  'booking_code', 'submitted_at', 'keybox_code',
+  'booking_code', 'submitted_at', 'keybox_code', 'party_size',
 ];
 
 
@@ -716,6 +718,12 @@ async function doCheckinInsert(res, propertyId, incomingBookingCode, sessionId, 
   let inserted;
   if (transactional.enabled) {
     inserted = { id: transactional.id };
+    // The atomic save lists its columns; store the declared party size after it (first guest only).
+    if (row.party_size != null && ['single', 'head', 'group'].includes(row.guest_type)) {
+      await fetch(`${SUPABASE_URL}/rest/v1/checkins?id=eq.${encodeURIComponent(transactional.id)}&property_id=eq.${encodeURIComponent(propertyId)}`, {
+        method: 'PATCH', headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json' }, body: JSON.stringify({ party_size: row.party_size }),
+      }).catch(() => {});
+    }
   } else {
     const insRes = await fetch(`${SUPABASE_URL}/rest/v1/checkins`, {
       method: 'POST',
@@ -812,6 +820,32 @@ async function doCheckinInsert(res, propertyId, incomingBookingCode, sessionId, 
 }
 
 // ── action: checkin_update ────────────────────────────────────────────
+// 29 Nov 2026 — party_size_set { count } → { party_size, registered }
+// The guest corrects the declared party size («In realtà siamo di meno»).
+// Never below the guests already registered; stored on the first guest's
+// row; allowed after filing too (it is not filed data). Booking-bound only.
+async function doPartySizeSet(res, propertyId, bookingCode, body, isTest) {
+  if (!bookingCode) return res.status(403).json({ error: 'booking_required' });
+  const count = Number(body.count);
+  if (!Number.isInteger(count) || count < 1 || count > 50) return res.status(400).json({ error: 'validation_failed', fields: ['party_size'] });
+  const scope = `property_id=eq.${encodeURIComponent(propertyId)}&booking_code=eq.${encodeURIComponent(bookingCode)}` +
+    `&is_test=eq.${isTest === true ? 'true' : 'false'}&deleted_at=is.null`;
+  const r = await pgrestGET(`checkins?${scope}&select=id,guest_type,submitted_at&order=submitted_at.asc`);
+  if (!r.ok) return res.status(503).json({ error: 'checkin_unavailable' });
+  const rows = await r.json();
+  const main = rows.find(x => ['single', 'head', 'group'].includes(x.guest_type)) || rows[0];
+  if (!main) return res.status(404).json({ error: 'not_found' });
+  if (count < rows.length) return res.status(400).json({ error: 'below_registered', registered: rows.length });
+  const p = await fetch(`${SUPABASE_URL}/rest/v1/checkins?id=eq.${encodeURIComponent(main.id)}&${scope}`, {
+    method: 'PATCH',
+    headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ party_size: count }),
+  });
+  const out = p.ok ? await p.json().catch(() => []) : [];
+  if (!p.ok || !out.length) return res.status(503).json({ error: 'checkin_unavailable' });
+  return res.status(200).json({ party_size: count, registered: rows.length });
+}
+
 async function doCheckinUpdate(res, propertyId, bookingCode, sessionId, body, isTest, sessionExpUnixSec) {
   const id = String(body.id || '').trim();
   const fields = normalizeInvoiceFields(body.fields || {});
@@ -1191,6 +1225,10 @@ function validateCheckinRecord(rec, { requireAll }) {
   if (rec.nights != null) {
     const n = Number(rec.nights);
     if (!Number.isInteger(n) || n < 1 || n > 99) errors.push('nights');
+  }
+  if (rec.party_size != null) {
+    const n = Number(rec.party_size);
+    if (!Number.isInteger(n) || n < 1 || n > 50) errors.push('party_size');
   }
   if (rec.id_photo_path && !String(rec.id_photo_path).startsWith('id-photos/')) {
     errors.push('id_photo_path');

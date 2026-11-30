@@ -8245,6 +8245,23 @@ function _lateFiledLabel(c) {
   return h('late_filed_label').replace('{date}', _fmtDateItShort(c.late_pec_sent_on));
 }
 
+// 29 Nov 2026 — guests declared at check-in but never registered. Shown on
+// the main guest's row while the booking is not filed. Filing still works:
+// the guests present are filed (a lone head as single), but the missing
+// ones remain the host's to register.
+function _partyMissingCount(c) {
+  if (!c || !['single', 'head', 'group'].includes(c.guest_type) || !Number.isInteger(c.party_size)) return 0;
+  const n = (allCheckins || []).filter(x => !x.deleted_at && x.property_id === c.property_id && c.booking_code && x.booking_code === c.booking_code).length || 1;
+  return Math.max(0, c.party_size - n);
+}
+function _partyMissingChip(c, it) {
+  const m = _partyMissingCount(c);
+  if (!m) return '';
+  const tip = it ? `Il primo ospite ha dichiarato ${c.party_size} persone, ne sono registrate ${c.party_size - m}. Chiedi agli altri di completare il check-in dal link, oppure registrali tu.`
+                 : `The first guest declared ${c.party_size} people, ${c.party_size - m} registered. Ask the others to complete check-in from the link, or register them yourself.`;
+  return ` <span data-party-missing="${m}" title="${tip.replace(/"/g, '&quot;')}" style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⚠ ${it ? (m === 1 ? '1 ospite mancante' : `${m} ospiti mancanti`) : (m === 1 ? '1 guest missing' : `${m} guests missing`)}</span>`;
+}
+
 // Round 49 Phase 4 — the per-row autofile chip. Returns HTML.
 // • filed/correction: hidden (the main rowPill already covers it).
 // • autofile_excluded (no-show): amber "⏸ No-show" pill, any mode, before the late button.
@@ -8639,6 +8656,7 @@ function renderCheckins() {
       // rows; otherwise we show the next computed due time via
       // AllogRecords.autofileDueAt.
       const autofileChip = _renderAutofileRowChip(c, it);
+      const partyChip = typeof _partyMissingChip === 'function' ? _partyMissingChip(c, it) : '';
       // Round 68 — older check-ins saved before residence became required.
       const residenceChip = (c.residence_country || '').trim() ? ''
         : `<span class="residence-missing-chip" style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:0.62rem;font-weight:600;background:rgba(200,150,50,0.15);color:#7a5200;">${h('chip_missing_residence')}</span>`;
@@ -8655,7 +8673,7 @@ function renderCheckins() {
       html += `
         <tr data-checkin-group="${groupToken}"${hideAttr}
             onclick="viewGuest('${c.id}')" style="cursor:pointer;">
-          <td data-label=""><strong>${c.surname} ${c.name}</strong>${rowPill}${guestEditChip}${autofileChip}${residenceChip}</td>
+          <td data-label=""><strong>${c.surname} ${c.name}</strong>${rowPill}${guestEditChip}${autofileChip}${partyChip}${residenceChip}</td>
           <td data-label="${h('th_type')}">${typeLabel}</td>
           <td data-label="${h('th_arrival')}">${fmtDate(c.arrival_date)}</td>
           <td data-label="${h('th_departure')}">${fmtDate(c.departure_date)}</td>

@@ -1269,6 +1269,10 @@ function icon(name, cls) {
     <div id="guestRoleLabel" style="display:none;margin-bottom:14px;padding:8px 12px;background:var(--amber-bg);border-radius:6px;border:1px solid rgba(232,168,64,0.15);">
       <span style="font-size:0.68rem;color:var(--ink-2);font-weight:500;" id="guestRoleLabelText"></span>
     </div>
+    <!-- 29 Nov 2026: a party smaller than declared can finish here, instead of leaving a head of group with no companions. -->
+    <div id="partyStopHere" style="display:none;margin:-6px 0 14px;font-size:0.76rem;">
+      <button type="button" id="partyStopHereBtn" onclick="stopPartyHere()" style="background:none;border:0;padding:0;color:var(--warm);text-decoration:underline;cursor:pointer;font:inherit;min-height:32px;text-align:left;"></button>
+    </div>
 
     <div id="scannerZone" style="margin-bottom:18px;">
       <div style="text-align:center;margin-bottom:8px;">
@@ -2476,12 +2480,45 @@ function goTo(page) {
 // for every guest's check-in (dates_locked), using the larger of the
 // reservation count and the server's expected count.
 function _partyMissing(guests) {
+  const list = Array.isArray(guests) ? guests : [];
+  // 29 Nov 2026 — the size the first guest declared («we are 3») counts
+  // everywhere, not only where the booking locks the dates.
+  const main = list.find(g => ['single', 'head', 'group'].includes(g.guest_type));
+  let total = main && Number.isInteger(main.party_size) ? main.party_size : 0;
   const st = _bookingStay;
-  if (!st || st.dates_locked !== true) return 0;
-  const er = _entryLastResponse?.data?.entry_release;
-  const total = Math.max(Number.isInteger(st.guest_count) ? st.guest_count : 0,
-    Number.isInteger(er?.expected) ? er.expected : 0);
-  return Math.max(0, total - (Array.isArray(guests) ? guests.length : 0));
+  if (st && st.dates_locked === true) {
+    const er = _entryLastResponse?.data?.entry_release;
+    total = Math.max(total, Number.isInteger(st.guest_count) ? st.guest_count : 0,
+      Number.isInteger(er?.expected) ? er.expected : 0);
+  }
+  return Math.max(0, total - list.length);
+}
+// «In realtà siamo di meno»: the guest lowers the declared party size (never
+// below the guests already registered). The server stores it on the first
+// guest's row; with nobody missing, the check-in is complete.
+async function setPartySize(count) {
+  const it = lang === 'it';
+  const r = await _guestCall('party_size_set', { count }).catch(() => null);
+  if (!r || !r.ok) { alert(it ? 'Non è stato possibile aggiornare il numero di ospiti. Riprova.' : 'Could not update the number of guests. Please try again.'); return false; }
+  const main = (existingCheckins || []).find(g => ['single', 'head', 'group'].includes(g.guest_type));
+  if (main) main.party_size = count;
+  trackGuest('guest_party_size_corrected', { count });
+  const missing = _partyMissing(existingCheckins);
+  if (missing > 0) { showReopenedBanner(existingCheckins.length, missing); return true; }
+  document.getElementById('checkinReopenBanner')?.remove();
+  isReopenedCheckin = false;
+  setCheckinPromptState('done');
+  showWelcomeBackState(existingCheckins);
+  return true;
+}
+function openPartySizeFix() {
+  const box = document.getElementById('partySizeFix');
+  if (box) box.hidden = !box.hidden;
+}
+async function confirmPartySizeFix() {
+  const sel = document.getElementById('partySizeSelect');
+  const n = parseInt(sel && sel.value, 10);
+  if (Number.isInteger(n)) await setPartySize(n);
 }
 /* ══════════════════════════════════════
    CHECK-IN PROMPT (home card + nav tab)
@@ -2591,10 +2628,22 @@ function showReopenedBanner(alreadyCount, missing = 0) {
     ? `Il prossimo ospite sarà <strong>Ospite ${nextIdx}</strong>.`
     : `The next guest will be <strong>Guest ${nextIdx}</strong>.`;
 
+  // 29 Nov 2026 — the guest can lower the declared party size.
+  const fewerHtml = missing > 0 ? (() => {
+    const opts = []; for (let n = alreadyCount; n < alreadyCount + missing; n++) opts.push(`<option value="${n}">${n}</option>`);
+    return `<div style="margin-top:10px;font-size:0.76rem;">
+      <button type="button" id="partySizeFixBtn" onclick="openPartySizeFix()" style="background:none;border:0;padding:0;color:var(--warm);text-decoration:underline;cursor:pointer;font:inherit;">${it ? 'In realtà siamo di meno' : 'Actually there are fewer of us'}</button>
+      <div id="partySizeFix" hidden style="margin-top:8px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label for="partySizeSelect">${it ? 'Ospiti in totale:' : 'Guests in total:'}</label>
+        <select id="partySizeSelect" class="form-input" style="width:auto;min-height:44px;">${opts.join('')}</select>
+        <button type="button" class="btn btn-primary" id="partySizeConfirm" onclick="confirmPartySizeFix()" style="min-height:44px;">${it ? 'Conferma' : 'Confirm'}</button>
+      </div></div></div>`;
+  })() : '';
+
   banner.innerHTML = `
     <div style="color:#9a6b00;font-size:0.82rem;line-height:1.4;">${msg}</div>
     <div style="margin-top:2px;">${cardsHtml}</div>
-    <div style="margin-top:10px;color:#9a6b00;font-size:0.76rem;line-height:1.4;">${continueLine}</div>`;
+    <div style="margin-top:10px;color:#9a6b00;font-size:0.76rem;line-height:1.4;">${continueLine}</div>${fewerHtml}`;
 
   wrap.parentElement.insertBefore(banner, wrap);
 }
@@ -3743,6 +3792,17 @@ function updateSteps() {
       roleLabel.style.display = 'none';
     }
 
+    // «Siamo solo in N: termina qui» on a companion's form (29 Nov 2026).
+    const stopBox = document.getElementById('partyStopHere');
+    const savedSoFar = (isReopenedCheckin ? (existingCheckins?.length || 0) : 0) + savedGuests.length;
+    if (stopBox) {
+      const showStop = !isMain && totalGuests > 1 && savedSoFar > 0;
+      stopBox.style.display = showStop ? 'block' : 'none';
+      if (showStop) document.getElementById('partyStopHereBtn').textContent = lang === 'it'
+        ? `Gli altri non vengono? Siamo solo in ${savedSoFar}: termina qui`
+        : `Others not coming? There ${savedSoFar === 1 ? 'is only 1 of us' : `are only ${savedSoFar} of us`}: finish here`;
+    }
+
     // Scanner hint
     document.getElementById('scanHint').textContent = isMain ? T[lang].scan_hint : T[lang].scan_hint_companion;
     updateResidenceUI();
@@ -4205,6 +4265,64 @@ function renderGuestEntryState(r) {
 
 }
 
+async function stopPartyHere() {
+  const it = lang === 'it';
+  const count = (isReopenedCheckin ? (existingCheckins?.length || 0) : 0) + savedGuests.length;
+  if (count < 1) return;
+  if (!confirm(it ? `Confermi che siete solo in ${count}? Il check-in verrà chiuso con ${count} ospite/i.` : `Confirm there ${count === 1 ? 'is only 1 guest' : `are only ${count} guests`}? Check-in will be completed with ${count}.`)) return;
+  const r = await _guestCall('party_size_set', { count }).catch(() => null);
+  if (!r || !r.ok) { alert(it ? 'Non è stato possibile aggiornare il numero di ospiti. Riprova.' : 'Could not update the number of guests. Please try again.'); return; }
+  trackGuest('guest_party_size_corrected', { count, during_flow: true });
+  const nights = Math.max(1, Math.round((new Date(departureDate) - new Date(arrivalDate)) / 86400000));
+  await _finishCheckinFlow(nights);
+}
+// Check-in complete: confirmation, review cards, consent, entry refresh.
+// Shared by the last guest's save and «Siamo solo in N: termina qui» (29 Nov 2026).
+async function _finishCheckinFlow(nights) {
+    // All done — Round 48: routed via /api/guest (service-role
+    // backed), not the anon sb client. property_id + booking_code
+    // come from the token payload on the server side.
+    // Guests added to an existing booking count with those already saved.
+    const partyCount = (isReopenedCheckin ? (existingCheckins?.length || 0) : 0) + savedGuests.length;
+    document.getElementById('checkinReopenBanner')?.remove();
+    await _guestCall('send', {
+      sender: 'system',
+      message: `Check-in complete: ${partyCount} guest(s) registered. Arrival: ${arrivalDate}, Departure: ${departureDate}.`
+    });
+    document.getElementById('checkinBtns').classList.add('hidden');
+    document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+    document.querySelector('.steps-bar').classList.add('hidden');
+    document.querySelector('.checkin-intro').classList.add('hidden');
+    document.getElementById('guestCounter').style.display = 'none';
+    document.getElementById('checkinSuccess').classList.add('show');
+    document.getElementById('successText').textContent = lang === 'it'
+      ? `${partyCount} ospite/i registrato/i. Arrivo: ${arrivalDate}, Partenza: ${departureDate}.`
+      : `${partyCount} guest(s) registered. Arrival: ${arrivalDate}, Departure: ${departureDate}.`;
+    document.getElementById('reviewHintText').innerHTML = T[lang].review_hint;
+    document.getElementById('checkinBadge').style.display = 'none';
+    setCheckinPromptState('done');
+    renderReviewCards();
+    showConsentCard();
+    await refreshEntryAfterSave();
+    await fetchReservationKeybox();
+    console.log(`✅ All ${savedGuests.length} guests checked in!`);
+
+    // Analytics: funnel completion
+    trackGuest('guest_checkin_completed', {
+      num_guests: savedGuests.length,
+      guest_type: selectedGuestType,
+      nights: nights,
+    });
+
+    // Round 36.2.3 — clear the reopen flag on ota_reservations + on
+    // every checkin row of this booking so the next visit locks back
+    // into the welcome-back state.
+    // Round 48 Phase 2 — moved into the gateway's checkin_insert
+    // side effects (it runs under the service role so the updates
+    // actually land, unlike the client's silent no-op under anon
+    // RLS). Deliberate no-op here now.
+}
+
 async function saveCurrentGuest() {
   const btn = document.getElementById('btnNext');
   const originalText = btn.innerHTML;
@@ -4297,6 +4415,8 @@ async function saveCurrentGuest() {
       residence_country: document.getElementById('residenceCountry')?.value?.trim() || '',
       residence_place:   document.getElementById('residencePlace')?.value?.trim() || '',
       residence_postcode: (_isAltoAdigeProperty() || isMainGuest()) ? (document.getElementById('residencePostcode')?.value?.trim() || '') : '',
+      // 29 Nov 2026 — the declared party size, on the first guest's row only.
+      ...(!isReopenedCheckin && currentGuestIdx === 0 ? { party_size: totalGuests } : {}),
       // Optional invoice details, main guest only.
       fiscal_code:        isMainGuest() ? (window.CodiceFiscale?.normalize(document.getElementById('fiscalCode')?.value) || '') : '',
       residence_address:  isMainGuest() ? (document.getElementById('residenceAddress')?.value?.trim() || '') : '',
@@ -4409,48 +4529,7 @@ async function saveCurrentGuest() {
       updateSteps();
       document.getElementById('page-checkin').scrollTop = 0;
     } else {
-      // All done — Round 48: routed via /api/guest (service-role
-      // backed), not the anon sb client. property_id + booking_code
-      // come from the token payload on the server side.
-      // Guests added to an existing booking count with those already saved.
-      const partyCount = (isReopenedCheckin ? (existingCheckins?.length || 0) : 0) + savedGuests.length;
-      document.getElementById('checkinReopenBanner')?.remove();
-      await _guestCall('send', {
-        sender: 'system',
-        message: `Check-in complete: ${partyCount} guest(s) registered. Arrival: ${arrivalDate}, Departure: ${departureDate}.`
-      });
-      document.getElementById('checkinBtns').classList.add('hidden');
-      document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
-      document.querySelector('.steps-bar').classList.add('hidden');
-      document.querySelector('.checkin-intro').classList.add('hidden');
-      document.getElementById('guestCounter').style.display = 'none';
-      document.getElementById('checkinSuccess').classList.add('show');
-      document.getElementById('successText').textContent = lang === 'it'
-        ? `${partyCount} ospite/i registrato/i. Arrivo: ${arrivalDate}, Partenza: ${departureDate}.`
-        : `${partyCount} guest(s) registered. Arrival: ${arrivalDate}, Departure: ${departureDate}.`;
-      document.getElementById('reviewHintText').innerHTML = T[lang].review_hint;
-      document.getElementById('checkinBadge').style.display = 'none';
-      setCheckinPromptState('done');
-      renderReviewCards();
-      showConsentCard();
-      await refreshEntryAfterSave();
-      await fetchReservationKeybox();
-      console.log(`✅ All ${savedGuests.length} guests checked in!`);
-
-      // Analytics: funnel completion
-      trackGuest('guest_checkin_completed', {
-        num_guests: savedGuests.length,
-        guest_type: selectedGuestType,
-        nights: nights,
-      });
-
-      // Round 36.2.3 — clear the reopen flag on ota_reservations + on
-      // every checkin row of this booking so the next visit locks back
-      // into the welcome-back state.
-      // Round 48 Phase 2 — moved into the gateway's checkin_insert
-      // side effects (it runs under the service role so the updates
-      // actually land, unlike the client's silent no-op under anon
-      // RLS). Deliberate no-op here now.
+      await _finishCheckinFlow(nights);
     }
   } catch (err) {
     console.error('Save error:', err);

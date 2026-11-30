@@ -45,9 +45,10 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - Local full suite: **PASS 177 / FAIL 1 / SKIP 3** (skips: demo origin, private demo catalog, pglast).
     - The failure is the named container-only `share-browser` (Chromium 1243 vs Playwright 1.56.1, see #361); it passes in CI.
     - The first run also failed `round76-retention-purges`: it pinned the purge read to `documents,receipts`. Updated to the new list; it still checks that no other receipt is ever sent.
-  - CI `regression` failed **three times before any test ran**: the GitHub runner could not reach `archive.ubuntu.com` («Could not wait for server fd — Resource temporarily unavailable») while `playwright install --with-deps chromium` fetched optional fonts, hitting the 5-minute step limit.
-    - It is an external outage, not a test failure. Runs on main earlier the same day installed fine. Retrying.
-  - **Daniele (30 Nov):** «can you proceed with next phase while waiting?». Phase 2 is built on Phase 1's branch; Phase 1 still merges first, after a real green CI.
+  - CI `regression` failed **four times before any test ran**: the GitHub runner could not reach `archive.ubuntu.com` while `playwright install --with-deps chromium` fetched optional fonts, hitting the 5-minute step limit. An external outage.
+  - **Daniele: «make the change to skip the fonts».** `.github/workflows/regression.yml` now runs `playwright install chromium` without `--with-deps`. The runner image already has every Chromium library; only optional CJK/Thai fonts came from Ubuntu. After that, CI was **green**, with the tests really run.
+  - **Daniele: «can you proceed with next phase while waiting?»** Phases 2 and 3 were built on Phase 1's branch while it waited; each keeps its own gate and merges in order.
+- **Shipped:** PR #362 merged as `49de38d`. Production deployment `dpl_Fek1zmuheqC18JbwgqChLBub8cmz` READY. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
 
 **Phase 2 — Host editor (Claude Opus 5.5, in progress).**
 - **New `host-entry-steps.js`** (vanilla, no modules). Mounted in Property → Check-in instructions as «Passaggi con foto / Steps with photos».
@@ -1653,8 +1654,8 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Storage and table | in-progress — Claude Opus 5.5 (migration applied and verified; merge gate running) | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
-| 2 — Host editor | in-progress — Claude Opus 5.5 (built on Phase 1's branch while Phase 1 waits for CI; Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
+| 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
+| 2 — Host editor | in-progress — Claude Opus 5.5 (Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
 | 3 — Guest delivery | pending | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |

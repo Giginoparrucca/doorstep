@@ -4222,6 +4222,10 @@ function applyGuestEntryResponse(r) {
   _entryValidUntil = r.data.entry_release?.allow_entry === true && r.data.entry_release?.valid_until ? r.data.entry_release.valid_until : null;
   _entryLastUpdateAt = Date.now();
   if(r.data.entry_release?.protected_chat===true&&!_entryProtectedChat)resetEntryConversation();
+  // Round 78 Phase 5: the view is no longer wiped before each read, so a reply
+  // that withdraws access must itself end anything started under that access
+  // (AI stream, chat memory, protected history) — as clearGuestEntryView did.
+  if(_entryLastResponse?.data?.entry_release?.allow_entry===true&&r.data.entry_release?.allow_entry!==true)clearGuestEntryView();
   _entryProtectedChat=r.data.entry_release?.protected_chat===true;
   propertyData = r.data.property;
   _entryLastResponse = r;

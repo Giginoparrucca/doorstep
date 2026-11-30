@@ -102,6 +102,33 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - `round51-readiness` extended: steps only → done; the admin report reads step counts in one query (5 reads, was 4).
   - `onboarding-readiness`, `round51-nudges`, `onboarding-ui`, `onboarding-visibility` green.
 
+**Phase 5 — Keep the entry view at the door, D4 = A (Claude Opus 5.5, in progress).**
+- **Controller (`lib/guest-entry-refresh.js`).**
+  - A refresh no longer wipes the view before reading.
+  - New `pause()` for hidden / `pagehide` / `offline`: it cancels pending requests and keeps the view.
+  - A failed or timed-out refresh keeps the last server-allowed view and calls `stale()`.
+  - Still cleared: a reply without `allow_entry`; a scope change (session/booking/property/URL) before the next read; `invalidate()` (booking lookup, `popstate`).
+- **Guest page (`index.html`).**
+  - Badge «Offline — ultimo aggiornamento alle HH:MM / Offline — showing the last update at HH:MM» while offline or after a failed refresh.
+  - Responses arriving while hidden/offline are ignored, not used to clear.
+  - A reply that **withdraws** access calls `clearGuestEntryView()`, which also ends AI streams and protected chat memory started under the old access. That used to happen through the start-of-refresh wipe; the old test caught the gap.
+  - Checkout + 2 h timer: the server adds `entry_release.valid_until` (released only, from the Round 74 entitlement end) and `server_now`. The page measures on the server clock, and re-checks on focus/pageshow/online/visibility because timers sleep in the background.
+  - Nothing persisted; the historical-cache purge stays.
+- **Docs:** `docs/entry-release/REFRESH.md` rewritten for the new rules.
+- **Tests.**
+  - `guest-entry-refresh` rewritten: no clear-before-read; pause keeps the view; failure/timeout keep it and report stale; scope change and invalidate clear; old and late replies fenced; timers never grant entry.
+  - `guest-entry-refresh-browser` updated, IT/EN × 390/1440:
+    - focus keeps the view until a denial arrives;
+    - pagehide keeps it, and a denial on return clears it;
+    - real offline (`navigator.onLine` false) keeps the view and shows the badge;
+    - a failed refresh keeps it, with the badge;
+    - the AI stream is aborted by a denial;
+    - switching app keeps it;
+    - **checkout + 2 h clears on the server clock with the phone 1 day behind and 1 day ahead, while offline**;
+    - nothing persisted after the full session.
+  - `round78-guest-steps` +1 (`valid_until` only when released; `server_now` always).
+  - Re-run green: `round66-guest-entry-release`, `guest-room`, `round74-entry-lifetime`, `entry-round66-release`, `entry-release-loader`, `round66-fixed-code-browser`, `round65-consent-browser`, `guest-stay-dates-browser`, `guest-language-wifi-browser`, `guest-checkin-prompt-browser`, `guest-partial-party-browser`, `round78-guest-steps-browser`.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1691,7 +1718,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 2 — Host editor | in-progress — Claude Opus 5.5 (built on Phase 1's branch while Phase 1 waits for CI; Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
 | 3 — Guest delivery | in-progress — Claude Opus 5.5 (built on Phase 2's branch, same waiver) | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
-| 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
+| 5 — Keep the entry view at the door (D4 = A) | in-progress — Claude Opus 5.5 | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
 | 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |
 
 ### Previous round — Round 63 (paused — blocked on provider, 30 November 2026)

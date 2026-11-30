@@ -7,6 +7,21 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 78 — Photos and videos in the check-in instructions (planned, awaiting confirmation)
+
+Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_media.md`. Decisions taken by Daniele: D1 video by direct upload (max 60 s / 50 MB); D2 every step unlocks only after check-in (Round 66 gate); D3 steps can be shared or per room; D4 option A — the entry view is no longer wiped when the guest switches app or loses signal (nothing stored on the phone; still cleared on denial, scope change and checkout + 2 h).
+
+| Phase | Status |
+|---|---|
+| 1 — Storage and table | pending |
+| 2 — Host editor | pending |
+| 3 — Guest delivery | pending |
+| 4 — Chat, onboarding, demo | pending |
+| 5 — Keep the entry view at the door (D4 = A) | pending |
+| 6 — Tests and close | pending |
+
+**Next:** the executing agent recaps the round to Daniele in plain language and waits for his confirmation before Phase 1.
+
 ### Alloggiati alerts actually reach hosts (Claude, 29 November 2026)
 
 **Daniele:** «this host got another error. how can we prevent such errors? hosts forget to check and then if they find out there was an error they can blame us» (booking ANT-SF2KXZ: rejected on 28 Nov 03:00, «Capo Gruppo o Capo Famiglia con Ospiti Mancanti»).

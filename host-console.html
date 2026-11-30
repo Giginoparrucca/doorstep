@@ -1675,6 +1675,8 @@ tr:hover td { background: rgba(250,246,240,0.6); }
             <div class="i18n-pill" data-field="checkin_instructions"></div>
             <textarea class="form-textarea" id="propCheckinInstructions" rows="6" maxlength="2000" placeholder="e.g., Walk past the green gate on Via Roma. The lockbox is on the left wall next to the bell. Code on arrival day below." data-i18n-field="checkin_instructions"></textarea>
             <div class="form-hint" data-h="prop_checkin_inst_hint">Step-by-step instructions for arrival. Write in your preferred language — guests can use their browser's translate feature if needed (long-press on iOS, three-dot menu on Android).</div>          </div>
+          <!-- Round 78 Phase 2 — «Steps with photos» (host-entry-steps.js renders it; captions are host text, never translated). -->
+          <div class="form-group full" id="entryStepsSection" data-i18n-skip></div>
           <div class="form-group full">
             <label class="form-label" data-h="prop_checkout_inst">Check-out instructions</label>
             <div class="i18n-pill" data-field="checkout_instructions"></div>
@@ -2586,6 +2588,7 @@ observePageToolbarHeader();
 <script src="/lib/cover-layout.js?v=57.1"></script>
 <script src="/host-unsaved-changes.js?v=59.1"></script>
 <script src="/host-property-editor.js?v=59.1"></script>
+<script src="/host-entry-steps.js?v=1"></script>
 <script src="/lib/regional-exports.js?v=79"></script>
 <script src="/host-regional-exports.js?v=79"></script>
 <script>
@@ -5548,6 +5551,7 @@ function setHostLang(l) {
   hostLang = l;
   if (typeof renderHostTermsSettings === 'function') renderHostTermsSettings();
   if (typeof renderHostBillingBanner === 'function') { renderHostBillingBanner(); renderHostBillingSettings(); }
+  try { if (typeof entrySteps !== 'undefined') entrySteps.render(); } catch (_) {} // Round 78: labels follow the language
   // Round 37.6 — persist the host's language on the current property so
   // the daily reminder cron sends emails in this language. Best-effort;
   // failures don't block the UI switch. Uses the Round 20.2
@@ -9111,6 +9115,11 @@ async function saveProperty(scope = 'property') {
   if (idx > -1) allProperties[idx] = { ...allProperties[idx], ...structuredClone(update) };
   renderPropertySwitcher();
   if (scope === 'property' && await saveRoomDraft() !== true) return false;
+  // Round 78 — steps with photos: uploads to the private entry-media bucket, then rows.
+  if (scope === 'property') {
+    try { await entrySteps.save(propertyId); }
+    catch (e) { toast((hostLang === 'it' ? 'Passaggi con foto non salvati: ' : 'Photo steps not saved: ') + e.message); return false; }
+  }
   toast(h('toast_property_saved'));
   track('save_property', { name: document.getElementById('propName').value });
 
@@ -10041,10 +10050,15 @@ const propertyEditor = HostPropertyEditor.create({
   root: document.getElementById('propertyFormBody'), lang: () => hostLang,
   canEdit: () => !(typeof IS_ADMIN_VIEW !== 'undefined' && IS_ADMIN_VIEW && !_adminEditEnabled),
 });
+// Round 78 Phase 2 — check-in steps with photos/videos, saved with the property.
+const entrySteps = HostEntrySteps.create({
+  container: document.getElementById('entryStepsSection'), lang: () => hostLang,
+  canEdit: () => _consoleCanEdit(), client: () => sb, propertyId: () => propertyId, rooms: () => allRooms,
+});
 let _propertySavePending = null;
 function _consoleCanEdit() { return !(typeof IS_ADMIN_VIEW !== 'undefined' && IS_ADMIN_VIEW && !_adminEditEnabled); }
 const consoleDrafts = HostUnsavedChanges.create({lang: () => hostLang, canEdit: _consoleCanEdit, onError: error => toast((hostLang === 'it' ? 'Salvataggio fallito: ' : 'Save failed: ') + error.message)});
-consoleDrafts.register('property', {root: document.getElementById('propertyFormBody'), enabled: () => propertyEditMode, dirty: () => propertyEditor.dirty() || propertyEditor.pending() || (roomDraft !== null && JSON.stringify(roomDraft) !== JSON.stringify(allRooms)), pending: () => _propertySavePending, save: savePropertyEdit, discard: cancelPropertyEdit});
+consoleDrafts.register('property', {root: document.getElementById('propertyFormBody'), enabled: () => propertyEditMode, dirty: () => propertyEditor.dirty() || propertyEditor.pending() || entrySteps.dirty() || entrySteps.pending() || (roomDraft !== null && JSON.stringify(roomDraft) !== JSON.stringify(allRooms)), pending: () => _propertySavePending, save: savePropertyEdit, discard: cancelPropertyEdit});
 consoleDrafts.register('settings', {root: document.getElementById('panel-settings'), snapshot: () => JSON.stringify([HostUnsavedChanges.values(document.getElementById('panel-settings'), '.settings-edit-fieldset input:not(#propTaxCopyFrom),.settings-edit-fieldset select:not(#propTaxCopyFrom),.settings-edit-fieldset textarea'), _taxRulesDraft, _taxRatePeriodsDraft, _taxDeclaredDraft]), save: saveSettingsEdit, discard: cancelSettingsEdit});
 async function leaveConsoleDrafts() { return consoleDrafts.leave(); }
 
@@ -10053,6 +10067,7 @@ function startPropertyEdit() {
   roomDraft = structuredClone(allRooms);
   renderRoomsCard();
   propertyEditor.begin();
+  entrySteps.begin();
   propertyEditMode = true;
   _setPropertyEditControls(true);
   // Round 25: an admin viewer without _adminEditEnabled must stay locked
@@ -10066,6 +10081,7 @@ function cancelPropertyEdit() {
   propertyEditMode = false;
   roomDraft = null;
   renderRoomsCard();
+  entrySteps.reset();
   if (propertyData) {
     try { fillPropertyForm(propertyData); } catch (e) { console.warn('cancelPropertyEdit refill failed:', e); }
   }
@@ -10087,6 +10103,7 @@ async function savePropertyEdit() {
       roomDraft = null;
       renderRoomsCard();
       propertyEditor.reset(propertyData);
+      entrySteps.afterSave(propertyId);
       _setPropertyEditControls(false);
       return true;
     } catch (error) {
@@ -17594,6 +17611,7 @@ function fillPropertyForm(data) {
   if (el('propInvoiceRequired')) el('propInvoiceRequired').checked = data.invoice_required === true;
   if (el('propTimezone')) el('propTimezone').value = data.timezone || 'Europe/Rome';
   propertyEditor.reset(data);
+  if (data.id && entrySteps.loadedFor() !== data.id) entrySteps.load(data.id); else entrySteps.reset();
   if (data.host_names) {
     el('sidebarUserName').textContent = data.host_names;
     el('sidebarAvatar').textContent = data.host_names.charAt(0);

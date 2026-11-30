@@ -68,6 +68,25 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 
   A failed insert removes its own uploads; a 0-row update or delete is an error. Admin view and read-only accounts cannot add or edit. Loading failures show «Passaggi non disponibili» instead of throwing. Labels follow the console language.
 
+**Phase 3 — Guest delivery (Claude Opus 5.5, in progress).**
+- **Server (`api/guest.js`).** The property response adds `entry_steps` **only when `entry_release.allow_entry` is true**, from the same single snapshot as the codes.
+  - Order: shared steps first, then the steps of the room the Round 66 snapshot resolved. A room or property named in the request is ignored; a booking with no room gets shared only. A conflicting assignment already fails closed in Round 66 (no entry), so it gets no links either.
+  - Links: signed in one batch from the private `entry-media` bucket (TTL 60 min). Each item carries id, type, URL, poster URL, IT/EN captions and expiry, never storage paths or room ids.
+  - Before release: only `entry_steps_count`. An expired session or a link without a booking gets nothing. A signing failure gives `entry_steps_unavailable` and no links.
+- **Guest page (`index.html`).** «How to find us» card:
+  - a numbered list «Passaggio N»;
+  - lazy photos that open full screen on tap;
+  - videos with `preload="none" playsinline controls poster`, so they load only on tap;
+  - captions with `textContent`, `translate="no"`, IT⇄EN fallback;
+  - placeholder «N passaggi con foto disponibili dopo il check-in online» before release.
+- **Refresh and clearing.**
+  - Cleared by `clearGuestEntryView()`, together with codes and text (viewer closed too).
+  - **No re-download every 60 s:** the existing Round 66 refresh wipes the view first, so the step-link memory survives that wipe, in memory only. It is dropped on a scope change, a denial or a removed step, and a link is reused until 10 min before it expires. Nothing goes to any browser storage.
+- **Tests.**
+  - New `round78-guest-steps` (8 checks, the actual signed-token handler and Round 66 policy over fictional transport): released order and room filter with a forged room ignored; not released → count only, nothing signed; booking without a room → shared only; conflicting room → no entry, no links; token of another property → only that property's read; expired session / walk-in → nothing; signing failure; URL shape.
+  - New `round78-guest-steps-browser` (6 checks, the real `index.html` at 390 px): numbering, captions as text with fallback, lazy photos and viewer, tap-to-load video, no re-download on refresh, nothing stored, cleared on denial and by `clearGuestEntryView`.
+  - Round 66 suites re-run green: `guest-entry-refresh(-browser)`, `round66-guest-entry-release`, `guest-room`, `entry-host-status-browser`, `round65-security-browser`.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1655,7 +1674,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 |---|---|---|
 | 1 — Storage and table | in-progress — Claude Opus 5.5 (migration applied and verified; merge gate running) | Migration `round78_entry_steps`, private bucket `entry-media`, RLS + explicit GRANTs, limits in SQL, purge hook; writes tested as the real `authenticated` host; schema-drift lookup returns the name. |
 | 2 — Host editor | in-progress — Claude Opus 5.5 (built on Phase 1's branch while Phase 1 waits for CI; Daniele: «can you proceed with next phase while waiting?») | `host-entry-steps.js` in the property editor. |
-| 3 — Guest delivery | pending | Signed URLs only when `allow_entry`, room-filtered. |
+| 3 — Guest delivery | in-progress — Claude Opus 5.5 (built on Phase 2's branch, same waiver) | Signed URLs only when `allow_entry`, room-filtered. |
 | 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
 | 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |

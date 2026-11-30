@@ -273,6 +273,16 @@ body.has-test-banner .page { top: var(--test-banner-h, 36px); }
   box-shadow: 0 10px 28px rgba(0,91,255,0.32);
 }
 .checkin-cta[hidden] { display: none; }
+/* Round 78 — check-in steps */
+.entry-steps { list-style: none; margin: 12px 0 0; padding: 0; }
+.entry-steps li { margin: 0 0 16px; }
+.entry-step-n { font-weight: 700; font-size: 0.8rem; margin-bottom: 4px; }
+.entry-steps img, .entry-steps video { display: block; width: 100%; max-width: 100%; border-radius: 10px; background: #eef2f7; }
+.entry-steps img { cursor: zoom-in; aspect-ratio: 4 / 3; object-fit: cover; }
+.entry-step-cap { margin-top: 6px; font-size: 0.86rem; line-height: 1.4; }
+#entryStepViewer { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; }
+#entryStepViewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#entryStepViewer button { position: absolute; top: 10px; right: 10px; min-width: 44px; min-height: 44px; border: 0; border-radius: 22px; background: rgba(255,255,255,0.9); font-size: 1.4rem; cursor: pointer; }
 .checkin-cta-title { font-size: 1.02rem; font-weight: 700; line-height: 1.3; }
 .checkin-cta-sub { font-size: 0.76rem; line-height: 1.45; opacity: 0.92; margin-top: 4px; }
 .checkin-cta-btn {
@@ -1071,6 +1081,9 @@ function icon(name, cls) {
         <div id="lockboxCodesWrap" style="display:none;flex-direction:column;gap:6px;"></div>
       </div>
       <div class="home-card-text" id="checkinInstructionsText" style="display:none"></div>
+      <!-- Round 78: numbered check-in steps (photo / short video + caption), released with the codes. -->
+      <ol id="entryStepsList" class="entry-steps" style="display:none" aria-label="Check-in steps"></ol>
+      <div id="entryStepsLocked" class="home-card-sub" style="display:none;margin-top:8px"></div>
     </div>
   </div>
 
@@ -4069,10 +4082,18 @@ function clearGuestEntryView() {
   if (propertyData) {
     for (const key of ['keybox_code','access_method','wifi_name','wifi_password','checkin_instructions','checkin_instructions_it','checkin_instructions_en']) delete propertyData[key];
   }
-  for (const id of ['lockboxCodesWrap','roomDoorCode','checkinInstructionsText']) {
+  for (const id of ['lockboxCodesWrap','roomDoorCode','checkinInstructionsText','entryStepsList','entryStepsLocked']) {
     const node = document.getElementById(id);
     if (node) { node.textContent = ''; node.style.display = 'none'; }
   }
+  // Round 78: the step-link memory (in memory only, never stored) survives the
+  // wipe at the start of each refresh, so photos are not downloaded again every
+  // 60 s. It is dropped on a scope change here, and on a denial or a removed
+  // step in renderEntrySteps().
+  if (_entryStepsScope !== scope) _entryStepUrls.clear();
+  _entryStepsScope = scope;
+  const stepList = document.getElementById('entryStepsList'); if (stepList) delete stepList.dataset.sig;
+  document.getElementById('entryStepViewer')?.remove();
   for (const dict of [T.en,T.it]) dict.wifi_pass = 'Password: —';
   for (const id of ['wifiName','wifiPass']) {
     const node = document.getElementById(id); if (node) node.textContent = id === 'wifiPass' ? 'Password: —' : '—';
@@ -4099,6 +4120,71 @@ function renderPropertyTexts() {
   const checkout = pick('checkout_instructions');
   const coEl = document.getElementById('checkoutInstructionsText');
   if (coEl) { coEl.innerHTML = linked(checkout); coEl.style.display = checkout ? 'block' : 'none'; }
+}
+// Round 78 Phase 3 — numbered check-in steps. Captions are host text:
+// textContent only. Signed URLs live 60 min; a step already shown keeps its
+// URL (no re-download on every 60 s refresh) until 10 min before expiry.
+// Nothing is written to any browser storage.
+const _entryStepUrls = new Map();
+let _entryStepsScope = null;
+function renderEntrySteps(data, allowed) {
+  const list = document.getElementById('entryStepsList'), locked = document.getElementById('entryStepsLocked');
+  if (!list || !locked) return;
+  const it = lang === 'it';
+  const steps = allowed && Array.isArray(data.entry_steps) ? data.entry_steps.filter(s => s && typeof s.url === 'string' && /^https:\/\//.test(s.url)) : [];
+  if (!steps.length) {
+    list.textContent = ''; list.style.display = 'none'; _entryStepUrls.clear();
+    const n = !allowed && Number.isInteger(data.entry_steps_count) ? data.entry_steps_count : 0;
+    locked.textContent = n > 0 ? (it ? `${n} ${n === 1 ? 'passaggio con foto disponibile' : 'passaggi con foto disponibili'} dopo il check-in online` : `${n} photo step${n === 1 ? '' : 's'} available after online check-in`) : '';
+    locked.style.display = n > 0 ? '' : 'none';
+    return;
+  }
+  locked.textContent = ''; locked.style.display = 'none';
+  const now = Date.now(), keep = new Set();
+  for (const s of steps) {
+    const old = _entryStepUrls.get(s.id), exp = Date.parse(s.expires_at) || now;
+    if (!old || old.exp - now < 10 * 60 * 1000) _entryStepUrls.set(s.id, { url: s.url, poster: s.poster_url || null, exp });
+    keep.add(s.id);
+  }
+  for (const id of [..._entryStepUrls.keys()]) if (!keep.has(id)) _entryStepUrls.delete(id);
+  const items = steps.map((s, i) => {
+    const u = _entryStepUrls.get(s.id);
+    const cap = (it ? (s.caption_it || s.caption_en) : (s.caption_en || s.caption_it)) || '';
+    return { key: [s.id, s.type, u.url, u.poster, cap, i].join('|'), s, u, cap, n: i + 1 };
+  });
+  const sig = items.map(x => x.key).join('\n');
+  if (list.dataset.sig === sig && list.style.display !== 'none') return; // unchanged: keep loaded media
+  list.dataset.sig = sig; list.textContent = '';
+  for (const { s, u, cap, n } of items) {
+    const li = document.createElement('li');
+    const num = document.createElement('div'); num.className = 'entry-step-n'; num.textContent = (it ? 'Passaggio ' : 'Step ') + n; li.append(num);
+    if (s.type === 'video') {
+      const v = document.createElement('video');
+      v.controls = true; v.preload = 'none'; v.playsInline = true; v.setAttribute('playsinline', ''); v.src = u.url;
+      if (u.poster) v.poster = u.poster;
+      li.append(v);
+    } else {
+      const img = document.createElement('img');
+      img.loading = 'lazy'; img.decoding = 'async'; img.alt = cap || ((it ? 'Passaggio ' : 'Step ') + n); img.src = u.url;
+      img.addEventListener('click', () => openEntryStepViewer(u.url, img.alt));
+      li.append(img);
+    }
+    if (cap) { const c = document.createElement('div'); c.className = 'entry-step-cap'; c.setAttribute('translate', 'no'); c.textContent = cap; li.append(c); }
+    list.append(li);
+  }
+  list.setAttribute('aria-label', it ? 'Passaggi per il check-in' : 'Check-in steps');
+  list.style.display = '';
+}
+function openEntryStepViewer(url, alt) {
+  document.getElementById('entryStepViewer')?.remove();
+  const box = document.createElement('div'); box.id = 'entryStepViewer'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+  const img = document.createElement('img'); img.src = url; img.alt = alt || '';
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', lang === 'it' ? 'Chiudi' : 'Close');
+  const close = () => { box.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  x.addEventListener('click', close); box.addEventListener('click', e => { if (e.target === box || e.target === img) close(); });
+  document.addEventListener('keydown', onKey, true);
+  box.append(img, x); document.body.append(box); x.focus();
 }
 function applyGuestEntryResponse(r) {
   if (document.visibilityState === 'hidden' || navigator.onLine === false) { clearGuestEntryView(); return; }
@@ -4131,6 +4217,7 @@ function applyGuestEntryResponse(r) {
     else el('checkinInstructionsText').textContent = instructions;
     el('checkinInstructionsText').style.display = instructions ? 'block' : 'none';
   }
+  renderEntrySteps(r.data, allowed);
   renderGuestEntryState(r);
   refreshLockboxDisplay();
   if(_entryProtectedChat)checkExistingChat();

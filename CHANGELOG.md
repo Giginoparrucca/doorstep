@@ -55,6 +55,25 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 - **Tests.**
   - New `party-size` (21 checks): filing types for all 6 cases, input untouched; the alert's incomplete-booking finder; gateway fields, validation 1–50, `party_size_set` (allowed, below registered, invalid, property-only link, rate-limited); guest-app counting and buttons; console chip; migration.
   - `guest-checkin-prompt-browser`: a property without locked dates shows «1 di 3». «In realtà siamo di meno» offers 1–2; choosing 1 sends `party_size_set`, and the prompt and banner disappear.
+- **First full run:** local **PASS 173 / FAIL 4 / SKIP 3**; CI failed.
+  - Caused by the change, both fixed:
+    - `group-receipts`: the standalone table test lacked the chip helper; the chip call is now guarded.
+    - `round67-ropa`: the `index.html` line citations in `docs/compliance/ROPA.md` had moved (now 1495, 4683, 4305 inside `_finishCheckinFlow`).
+  - From the restarted container only:
+    - `spot-online` needed `lxml`, which was missing; installed, now passes.
+    - `share-browser`: see below.
+- **Second run.**
+  - CI `regression` **green: 177 pass / 0 fail / 3 skip**, share-browser included.
+  - Local **PASS 176 / FAIL 1 / SKIP 3** (demo origin, private demo catalog, pglast).
+  - **Named local failure: `share-browser`.**
+    - The restarted container ships only Chromium build 1243, while the project's Playwright 1.56.1 expects its own build. Installing browsers here is not allowed.
+    - With the mismatched build, the PDF step fails with «Page is already being printed». It fails the same way on unchanged main in this container, so it is not caused by the change.
+    - No effect on hosts or guests.
+    - **Daniele's decision** (30 Nov 2026): «ok, merge it».
+- **Shipped:** PR #361 merged as `ba10f18`.
+  - Production deployment `dpl_H6dFo9Gv9H4H5tbimKa5bAitS7u1` READY.
+  - `index.html`, `host-console.html` and `lib/alloggiati-records.js` are identical to main.
+  - `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift.
 
 ### Alloggiati alerts actually reach hosts (Claude, 29 November 2026)
 

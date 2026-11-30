@@ -93,6 +93,13 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - New `round78-guest-steps` (8 checks, the actual signed-token handler and Round 66 policy over fictional transport): released order and room filter with a forged room ignored; not released → count only, nothing signed; booking without a room → shared only; conflicting room → no entry, no links; token of another property → only that property's read; expired session / walk-in → nothing; signing failure; URL shape.
   - New `round78-guest-steps-browser` (6 checks, the real `index.html` at 390 px): numbering, captions as text with fallback, lazy photos and viewer, tap-to-load video, no re-download on refresh, nothing stored, cleared on denial and by `clearGuestEntryView`.
   - Round 66 suites re-run green: `guest-entry-refresh(-browser)`, `round66-guest-entry-release`, `guest-room`, `entry-host-status-browser`, `round65-security-browser`.
+- **Gate.**
+  - Local full suite: **PASS 179 / FAIL 2 / SKIP 3**.
+    - `share-browser`: the named container-only failure.
+    - `round67-ropa`: the `index.html` line citations in `docs/compliance/ROPA.md` moved (now 1508 / 4770 / 4392); fixed, and the test passes.
+    - Skips: demo origin, private demo catalog, pglast.
+  - CI `regression` **green** after the fix.
+- **Shipped:** PR #364 merged as `cbce814`. Production `index.html` is identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
 
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
@@ -1681,7 +1688,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 |---|---|---|
 | 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
 | 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
-| 3 — Guest delivery | in-progress — Claude Opus 5.5 | Signed URLs only when `allow_entry`, room-filtered. |
+| 3 — Guest delivery | shipped — PR #364 (`cbce814`) — Claude Opus 5.5 | `/api/guest` signs private links only when `allow_entry`, shared + resolved room; numbered list, viewer, tap-to-load video, nothing stored. |
 | 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
 | 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |

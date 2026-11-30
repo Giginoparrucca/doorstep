@@ -570,7 +570,58 @@ async function doProperty(res, propertyId, bookingCode, isTest, sessionExpUnixSe
       protected_chat: entryProperty.entry_checkin_required === true || row.entry_chat_protected === true,
     };
   }
+  // Round 78 Phase 3 — check-in steps with photos/videos. Same single
+  // decision as the codes (D2): URLs and captions only when allow_entry,
+  // otherwise just how many there are. Shared steps first, then the steps of
+  // the room the policy snapshot resolved (D3) — never a room named by the
+  // request; an unassigned or conflicting booking gets shared steps only.
+  // An expired/invalid session gets nothing.
+  if (bookingCode && policy && policy.state !== 'invalid') {
+    try {
+      const steps = await loadGuestEntrySteps({ propertyId, roomId: room?.id || null, sign: hasCheckin });
+      if (hasCheckin) resp.entry_steps = steps.items;
+      else if (steps.count > 0) resp.entry_steps_count = steps.count;
+    } catch (_) { if (hasCheckin) resp.entry_steps_unavailable = true; }
+  }
   return res.status(200).json(resp);
+}
+
+// Round 78 — steps for one guest. Service role (the bucket is private, the
+// table has no anon access). Signed URLs live 60 minutes; the guest page
+// re-asks on its regular refresh and keeps unexpired URLs.
+export const ENTRY_STEP_URL_TTL = 3600;
+export async function loadGuestEntrySteps({ propertyId, roomId, sign, get = pgrestGET, fetchImpl = fetch }) {
+  const r = await get(`property_entry_steps?property_id=eq.${encodeURIComponent(propertyId)}` +
+    '&select=id,room_id,position,media_type,media_path,poster_path,caption_it,caption_en&order=position.asc&limit=100');
+  if (!r.ok) throw new Error('entry_steps_read');
+  const rows = (await r.json()) || [];
+  const shared = rows.filter(s => !s.room_id).sort((a, b) => a.position - b.position);
+  const own = roomId ? rows.filter(s => s.room_id === roomId).sort((a, b) => a.position - b.position) : [];
+  const list = [...shared, ...own];
+  if (!sign) return { count: list.length, items: [] };
+  if (!list.length) return { count: 0, items: [] };
+  const paths = [...new Set(list.flatMap(s => [s.media_path, s.poster_path]).filter(Boolean))];
+  const sr = await fetchImpl(`${SUPABASE_URL}/storage/v1/object/sign/entry-media`, {
+    method: 'POST',
+    headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expiresIn: ENTRY_STEP_URL_TTL, paths }),
+  });
+  if (!sr.ok) throw new Error('entry_steps_sign');
+  const signed = new Map();
+  for (const x of (await sr.json()) || []) {
+    const rel = x && (x.signedURL || x.signedUrl);
+    if (x && x.path && typeof rel === 'string' && !x.error) signed.set(x.path, rel.startsWith('http') ? rel : `${SUPABASE_URL}/storage/v1${rel.startsWith('/') ? '' : '/'}${rel}`);
+  }
+  const expiresAt = new Date(Date.now() + ENTRY_STEP_URL_TTL * 1000).toISOString();
+  const items = [];
+  for (const s of list) {
+    const url = signed.get(s.media_path);
+    if (!url) continue;
+    items.push({ id: s.id, type: s.media_type === 'video' ? 'video' : 'photo', url,
+      poster_url: s.poster_path ? signed.get(s.poster_path) || null : null,
+      caption_it: s.caption_it || null, caption_en: s.caption_en || null, expires_at: expiresAt });
+  }
+  return { count: list.length, items };
 }
 
 async function bookingHasCheckin(propertyId, bookingCode, isTest) {

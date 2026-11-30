@@ -34,6 +34,24 @@ export async function buildServerChatContext({ pgrestGET, callRPC, payload }) {
     for (const field of ENTRY_TEXT_FIELDS) if(row[field]!=null) property[field]=row[field];
     if (row.wifi_name != null) property.wifi_name = row.wifi_name;
     if (row.wifi_password != null) property.wifi_password = row.wifi_password;
+    // Round 78 Phase 4 — captions of the check-in steps the guest can see:
+    // shared steps, then the steps of the room the same snapshot resolved
+    // (never another room). Text only: no media URL reaches the model.
+    try {
+      const roomId = snapshot?.room_resolution === 'unique' && snapshot.room && snapshot.room.deleted_at == null
+        && snapshot.room.id === snapshot.booking?.room_id ? snapshot.room.id : null;
+      const sr = await pgrestGET('property_entry_steps?property_id=eq.' + encodeURIComponent(propertyId)
+        + '&select=room_id,position,media_type,caption_it,caption_en&order=position.asc&limit=100');
+      if (sr?.ok) {
+        const all = await sr.json();
+        if (Array.isArray(all)) {
+          const pick = all.filter(x => !x.room_id).concat(roomId ? all.filter(x => x.room_id === roomId) : []);
+          const steps = pick.map((x, i) => ({ step: i + 1, media: x.media_type === 'video' ? 'video' : 'photo',
+            caption_it: x.caption_it || null, caption_en: x.caption_en || null })).filter(x => x.caption_it || x.caption_en);
+          if (steps.length) property.checkin_steps = steps;
+        }
+      }
+    } catch (_) { /* optional: the written instructions remain */ }
   }
   const stay = {};
   if (snapshot?.booking) {

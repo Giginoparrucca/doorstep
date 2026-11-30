@@ -480,5 +480,7 @@ export async function loadGuestPropertyAccess(opts) {
     }
   }
   return { policy, entryProperty: snapshot?.property || {}, room,
-    rotatingCode: snapshot ? projectEntryInstructions(snapshot, now).rotating_code || null : null };
+    rotatingCode: snapshot ? projectEntryInstructions(snapshot, now).rotating_code || null : null,
+    // Round 78 Phase 5: checkout + 2 h (Round 74 D2), for the guest page's local clear timer.
+    validUntil: snapshot?.booking?.valid_until || null };
 }

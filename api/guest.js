@@ -501,10 +501,10 @@ async function doProperty(res, propertyId, bookingCode, isTest, sessionExpUnixSe
     : null;
   // Use one decision for both secrets and the displayed release state.
   // Separate reads could otherwise return a code alongside a later denial.
-  let policy = null, entryProperty = {}, room = null, rotatingCode = null;
+  let policy = null, entryProperty = {}, room = null, rotatingCode = null, validUntil = null;
   if (bookingCode) {
     try {
-      ({ policy, entryProperty, room, rotatingCode } = await loadGuestPropertyAccess({
+      ({ policy, entryProperty, room, rotatingCode, validUntil } = await loadGuestPropertyAccess({
         pgrestGET, callRPC, propertyId, bookingCode, isTest, sessionValidUntil,
       }));
     } catch (_) {
@@ -568,6 +568,11 @@ async function doProperty(res, propertyId, bookingCode, isTest, sessionExpUnixSe
       release_at: policy.release_at ?? null,
       release_timezone: entryProperty.entry_timezone ?? null,
       protected_chat: entryProperty.entry_checkin_required === true || row.entry_chat_protected === true,
+      // Round 78 Phase 5 (D4 = A): the page keeps a released view through app
+      // switches and lost signal, and clears it itself at checkout + 2 h,
+      // measured on the server clock (server_now), never the device clock.
+      valid_until: policy.allow_entry === true ? validUntil || null : null,
+      server_now: new Date().toISOString(),
     };
   }
   // Round 78 Phase 3 — check-in steps with photos/videos. Same single

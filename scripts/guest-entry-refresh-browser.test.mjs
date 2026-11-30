@@ -14,8 +14,8 @@ try {
   const errors=[],requests=[],tokens=new Map();let tokenId=0,fail=false,hold=null,reply;
   const denied=(state='locked',extra={})=>({property:{id:pid,name:'Fictional House',host_names:'Fictional Host',rotating_lockbox_enabled:true},
     entry_release:{state,allow_entry:false,protected_chat:true,...extra},rotating_code:null});
-  const released=()=>({property:{...denied().property,keybox_code:'FIXED-FICTIONAL',access_method:'ENTRY-FICTIONAL',wifi_name:'WIFI-NAME',wifi_password:'WIFI-FICTIONAL',checkin_instructions_it:'ISTRUZIONI-FICTIONAL',checkin_instructions_en:'INSTRUCTIONS-FICTIONAL'},
-    room:{id:'room-a',name:'Fictional Room',door_code:'ROOM-FICTIONAL'},rotating_code:'ROTATING-FICTIONAL',entry_release:{state:'available',allow_entry:true,protected_chat:true}});
+  const released=(extra={})=>({property:{...denied().property,keybox_code:'FIXED-FICTIONAL',access_method:'ENTRY-FICTIONAL',wifi_name:'WIFI-NAME',wifi_password:'WIFI-FICTIONAL',checkin_instructions_it:'ISTRUZIONI-FICTIONAL',checkin_instructions_en:'INSTRUCTIONS-FICTIONAL'},
+    room:{id:'room-a',name:'Fictional Room',door_code:'ROOM-FICTIONAL'},rotating_code:'ROTATING-FICTIONAL',entry_release:{state:'available',allow_entry:true,protected_chat:true,...extra}});
   reply=denied();
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
@@ -55,12 +55,15 @@ try {
   assert.match(await page.locator('#wifiPass').textContent(),/WIFI-FICTIONAL/);
   assert.match(await page.locator('#checkinInstructionsText').textContent(),/FICTIONAL/);
   if(process.env.ENTRY_QA_DIR){fs.mkdirSync(process.env.ENTRY_QA_DIR,{recursive:true});await page.locator('#checkinCard').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.ENTRY_QA_DIR+`/entry-${language}-${width}.png`});}
-  // Focus clears immediately, before a delayed denial arrives.
+  // Round 78 Phase 5 (D4 = A): focus asks the server again; the shown view stays
+  // until the reply, and a denial in that reply clears it.
   let finish;hold=new Promise(r=>finish=r);reply=denied();
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.waitForFunction(()=>document.getElementById('lockboxCodesWrap').textContent==='');
-  assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'));finish();
+  await page.waitForTimeout(50);
+  assert.match(await page.locator('#lockboxCodesWrap').textContent(),/FIXED-FICTIONAL/,'kept while the reply is pending');
+  finish();
   await page.waitForFunction(()=>_entryLastResponse?.data.entry_release.state==='locked');
+  assert.equal(await page.locator('#lockboxCodesWrap').textContent(),'');assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'),'the denial clears');
   // DST repeated-hour instant is rendered in Rome, even on a Singapore device.
   reply=denied('scheduled',{release_at:'2026-10-25T01:30:00Z',release_timezone:'Europe/Rome'});
   await page.evaluate(()=>_entryRefresh.refresh());
@@ -75,22 +78,28 @@ try {
   assert.equal(await page.locator('#lockboxCodesWrap').textContent(),'');
   reply=released();await page.clock.fastForward(60000);
   await page.waitForFunction(()=>document.getElementById('roomDoorCode').textContent.includes('ROOM-FICTIONAL'));
-  // Hidden/page-cache and offline transitions discard codes before any new fetch.
+  // Round 78 Phase 5 (D4 = A): page cache, offline and failed refreshes KEEP the
+  // server-allowed view (badge «Offline — last update HH:MM»); a denial on return clears.
   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
-  assert.ok(!(await page.content()).includes('FIXED-FICTIONAL'));
+  assert.match(await page.content(),/FIXED-FICTIONAL/,'pagehide keeps the view');
   reply=denied();await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
   await page.waitForFunction(()=>_entryLastResponse?.data.entry_release.state==='locked');
+  assert.ok(!(await page.content()).includes('FIXED-FICTIONAL'),'a denial on return clears');
   reply=released();await page.evaluate(()=>_entryRefresh.refresh());
-  await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
-  assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'));
+  await context.setOffline(true);
+  await page.waitForFunction(()=>document.getElementById('entryOfflineBadge').style.display!=='none');
+  assert.match(await page.content(),/ROOM-FICTIONAL/,'offline keeps the view');
+  assert.match(await page.locator('#entryOfflineBadge').textContent(),(await page.evaluate(()=>lang))==='it'?/Offline — ultimo aggiornamento alle \d\d:\d\d/:/Offline — showing the last update at \d\d:\d\d/);
+  await context.setOffline(false);
   fail=true;await page.evaluate(()=>_entryRefresh.refresh());
-  assert.ok(!(await page.content()).includes('FIXED-FICTIONAL'));fail=false;
-  await page.locator('#entryRetry').click();
-  await page.waitForFunction(()=>document.getElementById('roomDoorCode').textContent.includes('ROOM-FICTIONAL'));
+  assert.match(await page.content(),/FIXED-FICTIONAL/,'a failed refresh keeps the view');
+  assert.equal(await page.locator('#entryOfflineBadge').isVisible(),true,'and flags it as possibly old');fail=false;
+  await page.evaluate(()=>_entryRefresh.refresh());
+  await page.waitForFunction(()=>document.getElementById('entryOfflineBadge').style.display==='none');
+  assert.match(await page.locator('#roomDoorCode').textContent(),/ROOM-FICTIONAL/);
   // A stale allowed reply cannot revive a later denied response.
   reply=released();hold=new Promise(r=>finish=r);
   await page.evaluate(()=>{window.oldRefresh=_entryRefresh.refresh();});
-  await page.waitForFunction(()=>document.getElementById('lockboxCodesWrap').textContent==='');
   reply=denied();await page.evaluate(()=>_entryRefresh.refresh());finish();await page.evaluate(()=>window.oldRefresh);
   assert.equal(await page.locator('#lockboxCodesWrap').textContent(),'');
   // An AI reply started under an old access state cannot reappear/save after refresh.
@@ -135,10 +144,28 @@ try {
     Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.fixtureHidden?'hidden':'visible'});
     window.fixtureHidden=true;document.dispatchEvent(new Event('visibilitychange'));
   });
-  assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'));
+  assert.match(await page.content(),/ROOM-FICTIONAL/,'switching app keeps the view (D4 = A)');
   reply=denied();await page.evaluate(()=>{window.fixtureHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
   await page.waitForFunction(()=>_entryLastResponse?.data.entry_release.state==='locked');
+  assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'),'the denial on return clears');
+  // Checkout + 2 h on the SERVER clock, also with no signal: phone clock 1 day
+  // behind, then 1 day ahead — the view ends exactly at the server instant.
+  for(const skew of [86400000,-86400000]){
+    const deviceNow=await page.evaluate(()=>Date.now());const serverNow=deviceNow+skew;
+    reply=released({server_now:new Date(serverNow).toISOString(),valid_until:new Date(serverNow+10000).toISOString()});
+    await page.evaluate(()=>_entryRefresh.refresh());
+    await page.waitForFunction(()=>document.getElementById('roomDoorCode').textContent.includes('ROOM-FICTIONAL'));
+    await context.setOffline(true);
+    await page.clock.fastForward(8000);
+    assert.match(await page.content(),/ROOM-FICTIONAL/,'still shown before checkout + 2 h (server time), skew '+skew);
+    await page.clock.fastForward(3000);
+    await page.waitForFunction(()=>!document.getElementById('roomDoorCode').textContent.includes('ROOM-FICTIONAL'));
+    assert.ok(!(await page.content()).includes('FIXED-FICTIONAL'),'cleared at checkout + 2 h even offline, skew '+skew);
+    await context.setOffline(false);
+  }
+  const storeAfter=await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}));
+  for(const value of ['FIXED-FICTIONAL','ROTATING-FICTIONAL','ROOM-FICTIONAL','WIFI-FICTIONAL'])assert.ok(!storeAfter.includes(value),'nothing persisted after the full session');
   assert.deepEqual(errors,[]);await context.close();
  }
- console.log('PASS complete guest page IT/EN 390/1440: final-save surfaces, focus clear/restore, property timezone/DST, timer recheck, page-cache/offline/error, stale reply and cross-tab signal; fictional HTTP only.');
+ console.log('PASS complete guest page IT/EN 390/1440 (Round 78 Phase 5: view kept on focus/pagehide/offline/failure with offline badge, cleared on denial and at server-clock checkout + 2 h even offline with ±1 day device skew): final-save surfaces, focus clear/restore, property timezone/DST, timer recheck, page-cache/offline/error, stale reply and cross-tab signal; fictional HTTP only.');
 }finally{await browser.close();}

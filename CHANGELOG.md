@@ -101,6 +101,63 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   - CI `regression` **green** after the fix.
 - **Shipped:** PR #364 merged as `cbce814`. Production `index.html` is identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
 
+**Phase 4 — Chat, onboarding, demo (Claude Opus 5.5, in progress).**
+- **Chat (`api/_chat-context.js`).** When the same snapshot releases entry, the captions of the steps the guest can see join the protected context as `checkin_steps`: shared steps, then the resolved room's. Text only (step number, photo/video, IT/EN caption); no media path or URL ever reaches the model. Before release, nothing.
+- **Onboarding readiness (`lib/onboarding-readiness.js`).** At least one step counts as «check-in instructions» even with empty text. The three callers supply the count:
+  - the host checklist (`host-onboarding.js`, one head-count query as the host);
+  - the admin readiness report (one extra read for all properties);
+  - the nudge e-mails (one read per property).
+- **Demo — BLOCKED.**
+  - The demo project `wmegnnlmcrabndyzywmj` is about 30 migrations behind production: its newest is from Round 63. It lacks `host_can_write()` (Round 72) and everything after, so the Round 78 migration cannot be applied there on its own.
+  - The demo reset (`demo_reset_v1`) never deletes properties or their steps, so once the schema is current, 3 sample steps added once by a presenter will survive every reset.
+  - **Needs Daniele:** bringing the demo database up to date is a separate task (all migrations from Round 64 on, then demo smoke tests). Until then, prospects do not see the photo steps in the demo.
+- **Tests.**
+  - New `round78-chat-steps` (3 actual chat turns over the real handler and policy): no caption before release; released with room A → shared + room A, never room B, no path/URL; no room → shared only.
+  - `round51-readiness` extended: steps only → done; the admin report reads step counts in one query (5 reads, was 4).
+  - `onboarding-readiness`, `round51-nudges`, `onboarding-ui`, `onboarding-visibility` green.
+
+**Phase 5 — Keep the entry view at the door, D4 = A (Claude Opus 5.5, in progress).**
+- **Controller (`lib/guest-entry-refresh.js`).**
+  - A refresh no longer wipes the view before reading.
+  - New `pause()` for hidden / `pagehide` / `offline`: it cancels pending requests and keeps the view.
+  - A failed or timed-out refresh keeps the last server-allowed view and calls `stale()`.
+  - Still cleared: a reply without `allow_entry`; a scope change (session/booking/property/URL) before the next read; `invalidate()` (booking lookup, `popstate`).
+- **Guest page (`index.html`).**
+  - Badge «Offline — ultimo aggiornamento alle HH:MM / Offline — showing the last update at HH:MM» while offline or after a failed refresh.
+  - Responses arriving while hidden/offline are ignored, not used to clear.
+  - A reply that **withdraws** access calls `clearGuestEntryView()`, which also ends AI streams and protected chat memory started under the old access. That used to happen through the start-of-refresh wipe; the old test caught the gap.
+  - Checkout + 2 h timer: the server adds `entry_release.valid_until` (released only, from the Round 74 entitlement end) and `server_now`. The page measures on the server clock, and re-checks on focus/pageshow/online/visibility because timers sleep in the background.
+  - Nothing persisted; the historical-cache purge stays.
+- **Docs:** `docs/entry-release/REFRESH.md` rewritten for the new rules.
+- **Tests.**
+  - `guest-entry-refresh` rewritten: no clear-before-read; pause keeps the view; failure/timeout keep it and report stale; scope change and invalidate clear; old and late replies fenced; timers never grant entry.
+  - `guest-entry-refresh-browser` updated, IT/EN × 390/1440:
+    - focus keeps the view until a denial arrives;
+    - pagehide keeps it, and a denial on return clears it;
+    - real offline (`navigator.onLine` false) keeps the view and shows the badge;
+    - a failed refresh keeps it, with the badge;
+    - the AI stream is aborted by a denial;
+    - switching app keeps it;
+    - **checkout + 2 h clears on the server clock with the phone 1 day behind and 1 day ahead, while offline**;
+    - nothing persisted after the full session.
+  - `round78-guest-steps` +1 (`valid_until` only when released; `server_now` always).
+  - `entry-submission-browser` updated: a failed read now keeps the allowed view (it used to assert clearing), and the next denial clears it.
+  - Re-run green: `round66-guest-entry-release`, `guest-room`, `round74-entry-lifetime`, `entry-round66-release`, `entry-release-loader`, `round66-fixed-code-browser`, `round65-consent-browser`, `guest-stay-dates-browser`, `guest-language-wifi-browser`, `guest-checkin-prompt-browser`, `guest-partial-party-browser`, `round78-guest-steps-browser`.
+
+**Phase 6 — Tests and close (Claude Opus 5.5, in progress).**
+- **Host guide (`host-guides.js`, Property Details), 3 new IT/EN questions:** how to add photo/video steps (limits 10 + 5 per room, 60 s); when guests see them (only after check-in, with the codes; shared + own room; they stay on screen with no signal); what not to photograph (the code, people, plates; photos resized and GPS removed).
+- **Real-device checks — needs Daniele.** These cannot be faked in a test browser. Use a test property or the demo, never a real guest booking.
+  1. **iPhone, Safari, photo.** Console → Proprietà → ✏️ Modifica → «📷 Scatta foto» → take a photo of a door → Salva. Expected: the step appears with the photo. Open the guest link of a test booking that has completed check-in: the photo shows as «Passaggio 1».
+  2. **iPhone, Safari, video.** «🎬 Registra video», 10–20 s → Salva.
+     - If the app says «Questo video non si apre qui…», the iPhone records HEVC: set Impostazioni → Fotocamera → Formati → **Più compatibile** and record again.
+     - Note which message appears, if any.
+  3. **Android, Chrome, playback of that iPhone video.** Open the same guest link and tap ▶. Expected: it plays. If it does not, write it in the CHANGELOG (then MOV/HEVC must be refused at upload).
+  4. **Desktop Chrome, same video.** Expected: it plays.
+  5. **Android, Chrome, upload.** Add one photo and one video from an Android phone. Expected: both save and show to the guest.
+  6. **Slow connection.** In desktop Chrome, DevTools → Network → «Slow 3G», open the guest link. Expected: the list and captions appear first, photos load as you scroll, the video loads only after tapping ▶.
+  7. **Offline at the door.** On a phone, open the released guest link, then airplane mode. Expected: code, text and photos stay, with «Offline — ultimo aggiornamento alle HH:MM». Turn airplane mode off: the badge disappears.
+- **Still blocked: the demo** (Phase 4). The demo database is ~30 migrations behind and needs a separate update before it can show photo steps.
+
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
 **Daniele:** «we need to prevent the error at the source. why can somebody select group and submit for 1 person only?», then «yes build all three, merge when green».
@@ -1689,9 +1746,9 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
 | 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
 | 3 — Guest delivery | shipped — PR #364 (`cbce814`) — Claude Opus 5.5 | `/api/guest` signs private links only when `allow_entry`, shared + resolved room; numbered list, viewer, tap-to-load video, nothing stored. |
-| 4 — Chat, onboarding, demo | pending | Protected chat context, readiness, demo steps. |
-| 5 — Keep the entry view at the door (D4 = A) | pending | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
-| 6 — Tests and close | pending | Full suite, real-device checklist, host guide IT/EN. |
+| 4 — Chat, onboarding, demo | in-progress — Claude Opus 5.5 (chat + readiness done; **demo blocked**: demo database is ~30 migrations behind) | Protected chat context, readiness, demo steps. |
+| 5 — Keep the entry view at the door (D4 = A) | in-progress — Claude Opus 5.5 | No clearing on hidden/offline/failed refresh; checkout + 2 h timer on server time. |
+| 6 — Tests and close | in-progress — Claude Opus 5.5 (guide text done; real-device checks need Daniele) | Full suite, real-device checklist, host guide IT/EN. |
 
 ### Previous round — Round 63 (paused — blocked on provider, 30 November 2026)
 

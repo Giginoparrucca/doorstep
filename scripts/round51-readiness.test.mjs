@@ -31,10 +31,11 @@ const creds = [{ property_id: id(1), verified_at: '2026-10-20T11:00:00Z' }, { pr
 const settings = [{ host_id: id(101), push_enabled: true }, { host_id: id(102), email_mode: 'always' }, { host_id: id(103), email_mode: 'off' }, { host_id: id(105), telegram_enabled: true }];
 const reads = [];
 const get = async path => { reads.push(path); const t = path.split('?')[0];
-  return structuredClone({ properties: props, host_onboarding: rows, host_alloggiati_credentials: creds, host_notification_settings: settings }[t]); };
+  return structuredClone({ properties: props, host_onboarding: rows, host_alloggiati_credentials: creds, host_notification_settings: settings, property_entry_steps: [] }[t]); };
 
 const report = await readinessReport({ get });
-assert.equal(reads.length, 4, 'four reads, not one per property');
+assert.equal(reads.length, 5, 'five reads (Round 78 adds the step counts), not one per property');
+assert.ok(reads.some(r => r.startsWith('property_entry_steps?select=property_id')), 'one read for every property step count');
 assert.match(reads.find(r => r.startsWith('properties')), /deleted_at=is\.null&is_test=is\.false/);
 assert.ok(!reads.some(r => /credentials_enc|utente|password|wskey/.test(r)), 'never reads credential material');
 assert.equal(report.length, props.length);
@@ -60,4 +61,14 @@ assert.equal(by(2).first_incomplete, 'calendar'); assert.equal(by(2).nudge_24h_s
 assert.ok(by(3).steps[0].missing.includes('ross1000_codice'), 'Veneto needs the ROSS1000 code'); assert.equal(by(3).nudges_opted_out, true); assert.equal(by(3).steps[3].skipped, true);
 assert.equal(by(4).ready, false); assert.equal(by(4).first_incomplete, 'property'); assert.equal(by(4).first_seen_at, null, 'never saw the checklist');
 assert.equal(by(5).steps[1].done, true, 'direct_only skips the calendar'); assert.ok(!by(5).steps[0].missing.includes('alloggiati'), 'manual mode satisfies Alloggiati');
+// Round 78: a property with photo steps and no written instructions has its check-in instructions.
+{
+  const R = (await import('node:module')).createRequire(import.meta.url)('../lib/onboarding-readiness.js');
+  const base = { name: 'x', checkin_instructions: '', checkin_instructions_it: null, checkin_instructions_en: '  ' };
+  const miss = p => R.computeReadiness({ property: p }).steps.find(s => s.id === 'content').missing;
+  assert.ok(miss(base).includes('checkin_instructions'), 'no text, no steps → missing');
+  assert.ok(!miss({ ...base, entry_steps_count: 2 }).includes('checkin_instructions'), 'steps only → done');
+  const report2 = await readinessReport({ get: async path => { const t = path.split('?')[0]; return structuredClone({ properties: [{ ...props[0], checkin_instructions: null, checkin_instructions_it: null, checkin_instructions_en: null }], host_onboarding: [], host_alloggiati_credentials: [], host_notification_settings: [], property_entry_steps: [{ property_id: props[0].id }] }[t]); } });
+  assert.ok(!report2[0].steps.find(s => s.id === 'content').missing.includes('checkin_instructions'), 'the admin report sees the steps');
+}
 console.log(`PASS round51 readiness report: ${report.length} properties, each equal to an independent computeReadiness with the console's inputs (steps, missing fields, first step, ready); owner's onboarding row only; region rule (Veneto ROSS1000), skips and step decisions, manual Alloggiati; four reads, no credential material`);

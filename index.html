@@ -1070,6 +1070,8 @@ function icon(name, cls) {
 
     <!-- Check-in card: time on the left, lockbox chip on the right -->
     <div class="home-card" id="checkinCard">
+      <!-- Round 78 Phase 5: shown while offline or after a failed refresh; the last server-allowed view stays. -->
+      <div id="entryOfflineBadge" role="status" style="display:none;margin:0 0 8px;padding:4px 10px;border-radius:999px;background:rgba(154,107,0,0.12);color:#7a5200;font-size:0.74rem;font-weight:600;width:max-content;max-width:100%"></div>
       <div class="home-card-row home-card-row-split">
         <div class="home-card-icon"><svg class="ic" aria-hidden="true"><use href="#ic-clock"/></svg></div>
         <div class="home-card-body">
@@ -4075,6 +4077,9 @@ function clearGuestEntryView() {
   if(_entryProtectedChat||(_entryConversationScope&&scope!==_entryConversationScope))resetEntryConversation();
   _entryConversationScope=scope;
   _entryLastResponse = null;
+  _entryLastUpdateAt = 0; _entryValidUntil = null;
+  if (_entryExpiryTimer) { clearTimeout(_entryExpiryTimer); _entryExpiryTimer = null; }
+  { const b = document.getElementById('entryOfflineBadge'); if (b) { b.textContent = ''; b.style.display = 'none'; } }
   reservationKeyboxCode = '';
   for (const rows of [existingCheckins, savedGuests]) {
     if (Array.isArray(rows)) for (const row of rows) if (row) delete row.keybox_code;
@@ -4186,9 +4191,41 @@ function openEntryStepViewer(url, alt) {
   document.addEventListener('keydown', onKey, true);
   box.append(img, x); document.body.append(box); x.focus();
 }
+// Round 78 Phase 5 — keep the entry view at the door (D4 = A). In memory only.
+let _entryServerOffset = 0, _entryLastUpdateAt = 0, _entryExpiryTimer = null, _entryValidUntil = null;
+function _entryServerNow() { return Date.now() + _entryServerOffset; }
+function _entryOfflineBadge(show) {
+  const b = document.getElementById('entryOfflineBadge');
+  if (!b) return;
+  const shown = show && _entryLastUpdateAt > 0 && _entryLastResponse?.data?.entry_release?.allow_entry === true;
+  if (shown) {
+    const hm = new Date(_entryLastUpdateAt).toLocaleTimeString(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+    b.textContent = lang === 'it' ? `Offline — ultimo aggiornamento alle ${hm}` : `Offline — showing the last update at ${hm}`;
+  }
+  b.style.display = shown ? '' : 'none';
+}
+// Checkout + 2 h on the SERVER clock: a device clock set wrong cannot extend it.
+function _checkEntryExpiry() {
+  if (_entryValidUntil && _entryServerNow() >= Date.parse(_entryValidUntil)) { _entryRefresh.invalidate(); return true; }
+  return false;
+}
+function _armEntryExpiry() {
+  if (_entryExpiryTimer) { clearTimeout(_entryExpiryTimer); _entryExpiryTimer = null; }
+  if (!_entryValidUntil || _checkEntryExpiry()) return;
+  const ms = Math.min(Date.parse(_entryValidUntil) - _entryServerNow(), 6 * 3600 * 1000);
+  _entryExpiryTimer = setTimeout(() => { _entryExpiryTimer = null; if (!_checkEntryExpiry()) _armEntryExpiry(); }, Math.max(1000, ms));
+}
 function applyGuestEntryResponse(r) {
-  if (document.visibilityState === 'hidden' || navigator.onLine === false) { clearGuestEntryView(); return; }
+  if (document.visibilityState === 'hidden' || navigator.onLine === false) return; // keep the current view; nothing new to show
+  const sn = Date.parse(r.data.entry_release?.server_now || '');
+  if (Number.isFinite(sn)) _entryServerOffset = sn - Date.now();
+  _entryValidUntil = r.data.entry_release?.allow_entry === true && r.data.entry_release?.valid_until ? r.data.entry_release.valid_until : null;
+  _entryLastUpdateAt = Date.now();
   if(r.data.entry_release?.protected_chat===true&&!_entryProtectedChat)resetEntryConversation();
+  // Round 78 Phase 5: the view is no longer wiped before each read, so a reply
+  // that withdraws access must itself end anything started under that access
+  // (AI stream, chat memory, protected history) — as clearGuestEntryView did.
+  if(_entryLastResponse?.data?.entry_release?.allow_entry===true&&r.data.entry_release?.allow_entry!==true)clearGuestEntryView();
   _entryProtectedChat=r.data.entry_release?.protected_chat===true;
   propertyData = r.data.property;
   _entryLastResponse = r;
@@ -4219,6 +4256,8 @@ function applyGuestEntryResponse(r) {
   }
   renderEntrySteps(r.data, allowed);
   renderGuestEntryState(r);
+  _entryOfflineBadge(false);
+  _armEntryExpiry();
   refreshLockboxDisplay();
   if(_entryProtectedChat)checkExistingChat();
 }
@@ -4226,6 +4265,7 @@ const _entryRefresh = GuestEntryRefresh.create({
   scope: _guestScopeKey,
   visible: () => _entryRefreshReady && document.visibilityState !== 'hidden' && navigator.onLine !== false,
   load: () => _guestCall('property', {}), clear: clearGuestEntryView, apply: applyGuestEntryResponse,
+  stale: () => _entryOfflineBadge(true),
 });
 async function refreshEntryAfterSave() {
   await _entryRefresh.refresh();
@@ -4235,15 +4275,19 @@ function startGuestEntryRefresh() {
   _entryRefreshReady = true;
   _entryRefresh.refresh();
 }
-window.addEventListener('focus', () => { if (_entryRefreshReady) _entryRefresh.refresh(); });
+// Round 78 Phase 5 (D4 = A): hidden / pagehide / offline pause (cancel pending
+// requests) instead of wiping; on return the expiry is checked first, then the
+// server is asked again. A denial in its reply clears the view.
+window.addEventListener('focus', () => { if (_entryRefreshReady && !_checkEntryExpiry()) _entryRefresh.refresh(); });
 document.addEventListener('visibilitychange', () => {
   if (!_entryRefreshReady) return;
-  if (document.visibilityState === 'hidden') _entryRefresh.invalidate(); else _entryRefresh.refresh();
+  if (document.visibilityState === 'hidden') _entryRefresh.pause();
+  else if (!_checkEntryExpiry()) _entryRefresh.refresh();
 });
-window.addEventListener('pagehide', () => _entryRefresh.invalidate());
-window.addEventListener('pageshow', () => { if (_entryRefreshReady) _entryRefresh.refresh(); });
-window.addEventListener('offline', () => _entryRefresh.invalidate());
-window.addEventListener('online', () => { if (_entryRefreshReady) _entryRefresh.refresh(); });
+window.addEventListener('pagehide', () => _entryRefresh.pause());
+window.addEventListener('pageshow', () => { if (_entryRefreshReady && !_checkEntryExpiry()) _entryRefresh.refresh(); });
+window.addEventListener('offline', () => { _entryRefresh.pause(); _entryOfflineBadge(true); });
+window.addEventListener('online', () => { if (_entryRefreshReady && !_checkEntryExpiry()) _entryRefresh.refresh(); });
 window.addEventListener('storage', e => {
   if (_entryRefreshReady && ['wbnb_entry_refresh','wbnb_booking','wbnb_property'].includes(e.key)) _entryRefresh.refresh();
 });

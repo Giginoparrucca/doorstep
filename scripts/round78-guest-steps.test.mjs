@@ -128,4 +128,10 @@ await ok('loadGuestEntrySteps: unsigned paths dropped; relative signed paths mad
     fetchImpl: async (u, init) => response([{ path: JSON.parse(init.body).paths[0], signedURL: 'object/sign/entry-media/a?token=t' }, { path: JSON.parse(init.body).paths[1], error: 'missing' }]) });
   assert.equal(out.count, 2); assert.equal(out.items.length, 1); assert.match(out.items[0].url, /^https:\/\/.+\/storage\/v1\/object\/sign\/entry-media\/a\?token=t$/);
 });
+await ok('Phase 5: valid_until (checkout + 2 h) only with released access; server_now always', async () => {
+  const rel = (await run()).body.entry_release, locked = (await run({ released: false })).body.entry_release;
+  assert.ok(Date.parse(rel.valid_until) > Date.now(), 'released: checkout + 2 h instant');
+  assert.equal(locked.valid_until, null, 'not released: no instant');
+  for (const e of [rel, locked]) assert.ok(Math.abs(Date.parse(e.server_now) - Date.now()) < 5000, 'server clock for the page');
+});
 console.log(`PASS round78 guest steps (server): ${passes} checks — released/not released, room filter (forged room ignored), token scope, expired/walk-in, signing failure, URL shape`);

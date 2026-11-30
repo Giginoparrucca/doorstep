@@ -64,12 +64,17 @@ try {
     propertyReply={property:{keybox_code:'FIXED-FICTIONAL'},entry_release:{state:'manual',allow_entry:true}};
     await page.evaluate(()=>refreshEntryAfterSave());
     assert.equal(await page.locator('.entry-released-note').count(),1);
+    // Round 78 Phase 5 (D4 = A): a failed read keeps the last server-allowed view;
+    // only a reply without allow_entry (above) clears it.
     failRead=true; await page.evaluate(()=>refreshEntryAfterSave());
-    assert.equal(await page.locator('#lockboxCodesWrap').isVisible(),false);
-    assert.equal(await page.locator('.entry-released-note').count(),0);
+    assert.equal(await page.locator('#lockboxCodesWrap').isVisible(),true,'a failed read keeps the allowed view');
+    assert.equal(await page.locator('.entry-released-note').count(),1);
+    failRead=false; propertyReply={property:{},entry_release:{state:'locked',allow_entry:false}};
+    await page.evaluate(()=>refreshEntryAfterSave());
+    assert.equal(await page.locator('#lockboxCodesWrap').isVisible(),false,'the next denial clears it');
     const storage=await page.evaluate(()=>JSON.stringify({...sessionStorage,...localStorage}));
     for(const secret of ['Guest','Correction','FIXED-FICTIONAL','ROTATING-FICTIONAL','OLD-FICTIONAL'])assert.ok(!storage.includes(secret));
     assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS actual retry/save/refresh helpers at IT/EN 390/1440: stable identity, failed-response retry, edit without duplicate, booking/ordinal separation, final unlock, re-lock cache clearing and failed-read deny; fictional HTTP transport.');
+  console.log('PASS actual retry/save/refresh helpers at IT/EN 390/1440: stable identity, failed-response retry, edit without duplicate, booking/ordinal separation, final unlock, re-lock cache clearing, failed read keeps the allowed view (Round 78 D4 = A) and the next denial clears; fictional HTTP transport.');
 } finally {await browser.close();}

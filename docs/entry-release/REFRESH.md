@@ -6,13 +6,31 @@ when focused/resumed, on page-cache return, on reconnect, and at least every
 server decision shortly after the supplied absolute instant. A timer, browser
 clock or another tab's signal never grants entry by itself.
 
-Every refresh immediately removes previously displayed fixed/rotating/room codes,
-access/check-in instruction text and Wi-Fi values, including translation values and old check-in-row
-code copies. Hidden/pagehide/offline events invalidate pending responses and clear
-these surfaces. Failed or 15-second timed-out reads remain unavailable, with
-Retry/contact-host guidance and a modest retry timer. Older and changed-scope
-responses cannot replace a newer result. URL history changes clear the old view
-and reload into the new property/booking scope.
+**Round 78 Phase 5 (Daniele's decision D4 = A, 30 Nov 2026) — keep the view at
+the door.** A view the server allowed is no longer wiped by switching app
+(hidden), page hide, going offline, or a failed or 15-second timed-out refresh:
+those only cancel pending requests (`pause()`), and a failure shows the badge
+«Offline — ultimo aggiornamento alle HH:MM / Offline — showing the last update
+at HH:MM» with a modest retry timer. Photos already shown stay visible; videos
+load on tap and need signal. The view (codes, room code, instruction text,
+Wi-Fi, photo steps, viewer) is still cleared by:
+
+- a server reply without `allow_entry` (this also ends AI streams and protected
+  chat memory started under the old access);
+- a scope change (session, booking, property, URL) before the next read, an
+  explicit `invalidate()` (booking lookup, `popstate`), and an explicit Retry
+  whose reply denies;
+- a local timer at the server-supplied checkout + 2 h instant
+  (`entry_release.valid_until`, Round 74 D2), compared on the **server clock**
+  (`entry_release.server_now` sets the offset) — a phone clock set wrong by a
+  day neither shortens nor extends it. The instant is re-checked on focus,
+  `pageshow`, `online` and visibility return, because timers sleep in the
+  background.
+
+Nothing is written to localStorage, sessionStorage, Cache Storage or IndexedDB;
+the historical-cache purge below stays. If the browser kills the tab, the guest
+needs signal to reopen it (option B, a saved copy on the phone, was not chosen).
+Older and changed-scope responses still cannot replace a newer result.
 
 Property responses now carry the permitted rotating code alongside fixed/room
 fields from the same snapshot and server-clock instant. The old separate keybox
@@ -43,9 +61,11 @@ token or its session cache. Lookup and URL changes invalidate the old view.
 `guest-entry-refresh-browser.test.mjs` loads the actual complete guest HTML,
 production controller, token wrapper and renderers, intercepting every network
 request with fictional data. IT/EN at 390/1440 widths cover final-save surfaces,
-focus, property timezone/DST on a Singapore device, timer rechecks, page-cache
-callbacks, offline/error/Retry, stale replies, booking navigation, visibility,
-storage cleanup and two-tab invalidation. The controller and token-mint tests
+focus (view kept until the reply; a denial clears), property timezone/DST on a
+Singapore device, timer rechecks, page-cache callbacks, real offline with the
+badge, failed refresh, stale replies, AI stream ended by a denial, booking
+navigation, visibility, checkout + 2 h on the server clock with the phone a day
+behind and a day ahead (also offline), storage cleanup and two-tab invalidation. The controller and token-mint tests
 also execute actual code with controlled timers and out-of-order responses.
 Existing submission, fixed-code, consent and room gateway suites remain in the
 full regression gate. This is synthetic browser evidence, not a signed-in hosted

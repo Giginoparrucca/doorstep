@@ -10,7 +10,7 @@
 // Bounded: both models are checked in parallel, each request has a 20 s limit.
 import { supabaseAuthHeaders } from './_supabase-auth.js';
 import { SUPABASE_URL } from './_environment.js';
-import { configuredModels, bodyFor, PROFILES } from '../lib/ai-models.mjs';
+import { configuredModels, pingModel, PROFILES } from '../lib/ai-models.mjs';
 import { recordAiEvent } from './_ai-events.js';
 
 export const WARN_DAYS = 60;
@@ -33,16 +33,8 @@ export async function runAiModelCheck(deps = {}) {
     if (!apiKey) reason = 'no_api_key';
     else {
       try {
-        const r = await f('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify(bodyFor(model, { max_tokens: 64, messages: [{ role: 'user', content: 'Health check: reply with OK.' }] })),
-          signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) {
-          const t = await r.text().catch(() => '');
-          reason = r.status === 404 || /not_found_error/.test(t) ? 'model_not_found' : 'http_' + r.status;
-        }
+        const r = await pingModel(model, { apiKey, fetchImpl: f });
+        if (!r.ok) reason = r.status === 404 || /not_found_error/.test(r.text) ? 'model_not_found' : 'http_' + r.status;
       } catch (_) { reason = 'unreachable'; }
     }
     results[model] = reason ? 'failed' : 'ok';

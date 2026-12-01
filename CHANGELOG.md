@@ -7,6 +7,14 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Hotfix — retired AI model broke the document scan, chat and tax reader (Claude, 1 December 2026)
+
+**Reported by Daniele** (screenshot, guest check-in): «model: claude-sonnet-4-5 was not found. It was retired on 2026-11-30». The same model ran the guest document scan, the guest chat assistant and the host tax-rule reader, so all three failed from 30 Nov; guests could still check in by typing their details.
+
+- **Fix — PR #370 (`a6f3750`):** `api/scan-document.js`, `api/chat.js`, `api/parse-tax-delibera.js` → `claude-sonnet-5-5` (current Sonnet, same tier). `thinking: { type: 'between_tools' }` (the current Sonnet thinks by default; this is its thinking-off setting, so replies stay as quick as before and `max_tokens` is not spent on reasoning); scan `max_tokens` 1024 → 2048; tax reader reads the reply by block type (a thinking block may come first); chat web search `web_search_20250305` → `web_search_20260209` (the retry-without-search on a 400 stays). No sampling parameters, prefill or forced tool choice were sent.
+- **Tests:** new `claude-models.test.mjs` (only current models in `api/`, no retired model in code, thinking off, text read by type, current web search tool); `scan-document` asserts the new model and settings. CI `regression` green (full suite); merged on CI because of the outage; local `npm run test:all` then finished **PASS 179 / FAIL 1 / SKIP 0** (named container-only `share-browser`). Deployment `dpl_CgqZCPnZKfwdMBPCeWcsZuNiYV9r` READY on app.welcomebnb.it; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. The live AI calls themselves need a guest/host session: **Daniele re-tests the scan on his phone.**
+- **Next — Round 80 (proposed, start deferred by Daniele):** one model setting, an automatic backup model, a daily model check with **email** alerts and retirement-date warnings. Daniele: start only after this fix and the Round 79 video test are confirmed.
+
 ### Round 79 — Check-in videos converted on the server (Claude, from 1 December 2026)
 
 **Confirmed by Daniele on 1 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round79_video_conversion.md`. Cause: a normal Samsung HEVC video was refused because Chrome on that phone cannot play HEVC in a web page; videos also carried the filming location. The phase table is in **Current round — in-flight**.

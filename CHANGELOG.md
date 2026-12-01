@@ -21,7 +21,12 @@ Newest entries at the top of each section.
 - **Nothing changes for hosts or guests:** production configuration (`app-config.js`) is byte-for-byte the same.
 - **Tests:** `environment` and `deployment-config` rewritten for production only (demo mode, a foreign database and a foreign key all refused; secrets never reach the browser file). Demo pages dropped from `round65-supply-chain` (+ browser) and `round75-definer-grants`. `alloggiati-support`, `admin-access`, `onboarding-test-isolation` and `host-share` updated. ROPA consent-card citations moved to `index.html:4791` / `:4413`.
 - **AGENTS.md:** the Round 50 section now says the demo is retired and must not be recreated without a new confirmed Round.
-- **Status:** PR pending; infrastructure (delete the `welcomebnb-demo` Vercel project, pause the demo database) follows the merge.
+- **Gate:** local `npm run test:all` **PASS 175 / FAIL 1 / SKIP 0**: the failure is the named container-only `share-browser` (Chromium/Playwright mismatch in this container; Daniele accepted it on 30 Nov); the three demo skips are gone. CI `regression` green.
+- **Shipped:** PR #366 merged as `bfde0fe`. Production `app-bootstrap.js`, `index.html` and `host-console.html` are identical to main; `/demo-launch.html` now answers 404. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 5**: iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key). (The demo-origin skip is gone.)
+- **Infrastructure — needs Daniele:**
+  - **Demo website** (Vercel project `welcomebnb-demo`): Vercel allows deleting a project only from its dashboard, confirmed by the owner. Settings → General → Delete Project.
+  - **Demo database** (Supabase «WelcomeBnB Demo»): the pause was refused: «Projects on a paid plan cannot be paused». The database is still running and still billed. Choices: delete it (it holds only fictional data), or keep it running. Nothing was deleted.
+  - **DNS:** if `demo.welcomebnb.it` has a record at the domain provider, remove it.
 
 ### Round 78 — Photos and videos in the check-in instructions (Claude, from 30 November 2026)
 

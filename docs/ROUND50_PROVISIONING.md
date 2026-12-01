@@ -1,6 +1,6 @@
 # Round 50 Phase 2 - provisioning checkpoint
 
-> **Retired 1 Dec 2026.** The demo environment was removed at Daniele's request: the demo code, the `welcomebnb-demo` website and the demo checks are gone, and the demo database is no longer used (pause or deletion pending with Daniele). Production is the only environment. This page is kept as history.
+> **Retired 1 Dec 2026.** The demo environment was removed at Daniele's request: the demo code, the `welcomebnb-demo` website and the demo checks are gone, and the demo database was deleted. Production is the only environment. This page is kept as history.
 
 Status: implementation complete 2026-10-11 (Claude), pending merge. All
 Phase 2 mandatory tests pass:

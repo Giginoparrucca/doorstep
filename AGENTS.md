@@ -116,8 +116,8 @@ or schedule background work without an active agent/verified automation.
 
 The demo environment was retired on 1 December 2026 at Daniele's request: the
 demo code, the `welcomebnb-demo` website and the demo checks were removed, and
-the demo database is to be paused or deleted by Daniele (Supabase refuses to
-pause a paid-plan project; see CHANGELOG). Production is the only environment.
+the demo database was deleted by Daniele (Supabase cannot pause a paid-plan
+project). Production is the only environment.
 `PLAN_round50_demo_onboarding.md` is kept as history only. Do not recreate a demo
 environment without a new confirmed Round.
 

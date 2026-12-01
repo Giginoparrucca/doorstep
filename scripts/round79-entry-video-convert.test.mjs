@@ -144,7 +144,7 @@ await ok('step deleted by the host during conversion: the new files are removed'
   assert.equal(r.status, 410); assert.equal(w.store.size, 0);
 });
 
-await ok('health check: converter present / missing, without auth and without running ffmpeg', async () => {
+await ok('health check: converter starts (ffmpeg -version) / missing, without auth or any step', async () => {
   const hc = async ffmpegPath => { let status, body; await handler({ method: 'GET', query: { health: '1' }, headers: {} }, { setHeader() {}, status(v) { status = v; return this; }, json(v) { body = v; return this; }, end() { return this; } }, { ffmpegPath, fetchImpl: async () => { throw new Error('no network expected'); } }); return { status, body }; };
   assert.deepEqual(await hc(FF), { status: 200, body: { converter: 'present' } });
   assert.deepEqual(await hc(path.join(tmp, 'nothing')), { status: 503, body: { converter: 'missing' } });

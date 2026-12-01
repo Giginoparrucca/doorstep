@@ -93,11 +93,16 @@ export default async function handler(req, res, deps = {}) {
   if (rejectInvalidEnvironment(res)) return;
   const allowed = applyCors(req, res);
   if (req.method === 'OPTIONS') return res.status(allowed ? 200 : 403).end();
-  // Post-deploy smoke (npm run test:live): is the ffmpeg binary in the bundle?
-  // A file check only — nothing runs, nothing about any step is revealed.
+  // Post-deploy smoke (npm run test:live): is the ffmpeg binary in the bundle,
+  // and does it start on this machine? `ffmpeg -version` only (5 s cap); no
+  // input, nothing about any step is read or revealed.
   if (req.method === 'GET' && req.query && req.query.health === '1') {
     let present = false;
-    try { const bin = deps.ffmpegPath || await defaultFfmpegPath(); const st = await fs.stat(bin); present = st.isFile() && st.size > 1000000; } catch (_) { present = false; }
+    try {
+      const bin = deps.ffmpegPath || await defaultFfmpegPath();
+      const r = await (deps.run || runFfmpeg)(bin, ['-hide_banner', '-version'], 5000);
+      present = r.code === 0;
+    } catch (_) { present = false; }
     return res.status(present ? 200 : 503).json({ converter: present ? 'present' : 'missing' });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });

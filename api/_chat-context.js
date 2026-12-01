@@ -40,7 +40,8 @@ export async function buildServerChatContext({ pgrestGET, callRPC, payload }) {
     try {
       const roomId = snapshot?.room_resolution === 'unique' && snapshot.room && snapshot.room.deleted_at == null
         && snapshot.room.id === snapshot.booking?.room_id ? snapshot.room.id : null;
-      const sr = await pgrestGET('property_entry_steps?property_id=eq.' + encodeURIComponent(propertyId)
+      // Round 79: only converted steps, as the guest page shows.
+      const sr = await pgrestGET('property_entry_steps?property_id=eq.' + encodeURIComponent(propertyId) + '&media_status=eq.ready'
         + '&select=room_id,position,media_type,caption_it,caption_en&order=position.asc&limit=100');
       if (sr?.ok) {
         const all = await sr.json();

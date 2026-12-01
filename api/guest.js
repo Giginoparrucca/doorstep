@@ -596,7 +596,9 @@ async function doProperty(res, propertyId, bookingCode, isTest, sessionExpUnixSe
 // re-asks on its regular refresh and keeps unexpired URLs.
 export const ENTRY_STEP_URL_TTL = 3600;
 export async function loadGuestEntrySteps({ propertyId, roomId, sign, get = pgrestGET, fetchImpl = fetch }) {
-  const r = await get(`property_entry_steps?property_id=eq.${encodeURIComponent(propertyId)}` +
+  // Round 79: only converted steps (a video still processing or failed has no
+  // guest file); photos are always ready.
+  const r = await get(`property_entry_steps?property_id=eq.${encodeURIComponent(propertyId)}&media_status=eq.ready` +
     '&select=id,room_id,position,media_type,media_path,poster_path,caption_it,caption_en&order=position.asc&limit=100');
   if (!r.ok) throw new Error('entry_steps_read');
   const rows = (await r.json()) || [];

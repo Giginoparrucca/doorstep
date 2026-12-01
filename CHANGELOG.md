@@ -24,9 +24,9 @@ Newest entries at the top of each section.
 - **Gate:** local `npm run test:all` **PASS 175 / FAIL 1 / SKIP 0**: the failure is the named container-only `share-browser` (Chromium/Playwright mismatch in this container; Daniele accepted it on 30 Nov); the three demo skips are gone. CI `regression` green.
 - **Shipped:** PR #366 merged as `bfde0fe`. Production `app-bootstrap.js`, `index.html` and `host-console.html` are identical to main; `/demo-launch.html` now answers 404. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 5**: iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key). (The demo-origin skip is gone.)
 - **Infrastructure — needs Daniele:**
-  - **Demo website** (Vercel project `welcomebnb-demo`): Vercel allows deleting a project only from its dashboard, confirmed by the owner. Settings → General → Delete Project.
-  - **Demo database** (Supabase «WelcomeBnB Demo»): the pause was refused: «Projects on a paid plan cannot be paused». The database is still running and still billed. **Daniele chose to delete it (1 Dec).** My tools can pause or restore a Supabase project but cannot delete one, so the deletion is his, in the dashboard: «WelcomeBnB Demo» → Project Settings → General → Delete project. Never the production project «WelcomeBnB».
-  - **DNS:** if `demo.welcomebnb.it` has a record at the domain provider, remove it.
+  - **Demo website** (Vercel project `welcomebnb-demo`): **deleted by Daniele on 1 Dec**; verified, the Vercel API answers 404 «Project not found».
+  - **Demo database** (Supabase «WelcomeBnB Demo»): the pause was refused: «Projects on a paid plan cannot be paused». The database is still running and still billed. **Daniele chose to delete it (1 Dec).** My tools can pause or restore a Supabase project but cannot delete one, so the deletion is his, in the dashboard: «WelcomeBnB Demo» → Project Settings → General → Delete project. Never the production project, named «Doorstep app» in Supabase. Checked on 1 Dec: «WelcomeBnB Demo» still running.
+  - **DNS:** if `demo.welcomebnb.it` has a record at the domain provider, remove it. Daniele will do it later; the website behind it no longer exists, so nothing is served there.
 
 ### Round 78 — Photos and videos in the check-in instructions (Claude, from 30 November 2026)
 

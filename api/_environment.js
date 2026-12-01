@@ -3,7 +3,6 @@ let config;
 let configurationError = false;
 try { config = readEnvironment(); } catch { configurationError = true; }
 export const APP_ENV = config?.mode || '';
-export const IS_DEMO = config?.demo === true;
 export const SUPABASE_URL = config?.supabaseUrl || '';
 export const SUPABASE_ANON_KEY = config?.publicKey || '';
 export const APP_BASE_URL = config?.appOrigin || '';
@@ -16,15 +15,10 @@ export function rejectInvalidEnvironment(res) {
   res.status(503).json({ error: 'Environment configuration is invalid', code: 'environment_invalid' });
   return true;
 }
-export function rejectDemoIntegration(res, integration) {
-  if (!IS_DEMO) return false;
-  res.status(403).json({ error: 'External integration disabled in demo', code: 'demo_integration_disabled', integration });
-  return true;
-}
 export function assertLiveIntegration(integration) {
-  if (configurationError || IS_DEMO) {
+  if (configurationError) {
     const error = new Error(`External integration unavailable: ${integration}`);
-    error.code = configurationError ? 'environment_invalid' : 'demo_integration_disabled';
+    error.code = 'environment_invalid';
     throw error;
   }
 }

@@ -1,6 +1,6 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY, APP_BASE_URL, HOST_CONSOLE_URL, rejectDemoIntegration } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY, APP_BASE_URL, HOST_CONSOLE_URL } from './_environment.js';
 // api/admin-invite-host.js — Round 38, invite-only host access.
 //
 // Admin-only endpoint that manages `pilot_invites` and drives Supabase's
@@ -60,7 +60,6 @@ const MAX_BODY_BYTES = 4 * 1024;
 
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'invitations')) return;
   // 16 Nov 2026 — the invite email carries our own 24-hour link. Opening it
   // shows a small page (GET, no side effects: email scanners open links
   // automatically); its button asks for a fresh Supabase link (POST), which

@@ -26,7 +26,6 @@ function key(env, id) {
 export function configuration(env = process.env) {
   let app;
   try { app = readEnvironment(env); } catch { fail('configuration_invalid'); }
-  if (app.demo) fail('demo_integration_disabled', 403);
   // Preview is not an approved partner environment; never inherit production auth.
   if (env.VERCEL_ENV && env.VERCEL_ENV !== 'production') fail('environment_not_enabled');
   if (env.IRESERVATION_ENABLED !== 'true') fail('integration_disabled');

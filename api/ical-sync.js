@@ -1,7 +1,7 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
 import { handleConnection } from './_ireservation.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY, rejectDemoIntegration } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY } from './_environment.js';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fetchPublicIcal, feedErrorCode } from './_safe-ical-fetch.js';
@@ -97,7 +97,6 @@ function roomFeedUid(feedKey, uid) { return 'wbnb-feed:' + feedKey + ':' + uid; 
 export default async function handler(req, res) {
   if (req.query?.integration === 'ireservation') return handleConnection(req, res);
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'ota')) return;
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');

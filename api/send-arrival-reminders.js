@@ -2,7 +2,7 @@ import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbe
 import { supabaseAuthHeaders } from './_supabase-auth.js';
 import { handleOnboardingStop } from './_onboarding-stop.js';
 import { supportWhatsappHtml } from './_support-contact.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, APP_BASE_URL, HOST_CONSOLE_URL, rejectDemoIntegration, SUPPORT_CONTACTS } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, APP_BASE_URL, HOST_CONSOLE_URL, SUPPORT_CONTACTS } from './_environment.js';
 import { runTrialReminderPass } from './_trial-reminders.js';
 import { sendHostEmail, hostAccountEmail } from './_notify-host.js';
 // api/send-arrival-reminders.js — Round 32 arrival reminder, Round 36
@@ -70,7 +70,6 @@ const REMINDER_FROM =
 
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'scheduled_notifications')) return;
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST' && req.method !== 'GET') {

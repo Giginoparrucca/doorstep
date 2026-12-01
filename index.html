@@ -1668,29 +1668,6 @@ function icon(name, cls) {
 <script src="/app-config.js"></script>
 <script src="/app-bootstrap.js"></script>
 <script src="/lib/cover-layout.js?v=57.1"></script>
-<script>
-// Round 50 Phase 5 — persistent demo banner. Appears on top of every
-// guest page when APP_ENV=demo (window.WELCOME_BNB_CONFIG.mode). Fixed
-// positioning so sticky-header pages still get the banner; Italian
-// copy with a FACSIMILE marker so no screenshot ever gets mistaken
-// for a real guest-facing session.
-(function () {
-  try {
-    var cfg = window.WELCOME_BNB_CONFIG;
-    if (!cfg || cfg.mode !== 'demo') return;
-    var style = document.createElement('style');
-    style.textContent = '.demo-banner-r50{position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#fbbf24;color:#4a3100;font:600 13px/1.4 system-ui,sans-serif;padding:6px 12px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,0.08)}body.demo-r50-pad{padding-top:28px}';
-    document.head.appendChild(style);
-    var el = document.createElement('div');
-    el.className = 'demo-banner-r50';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-label', 'Ambiente dimostrativo');
-    el.textContent = 'Demo WelcomeBnB · dati FACSIMILE · nessun ospite reale';
-    document.body.insertBefore(el, document.body.firstChild);
-    document.body.classList.add('demo-r50-pad');
-  } catch (e) { /* non-fatal: banner must never break the guest flow */ }
-})();
-</script>
 <script src="/vendor/supabase-2.118.0.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="/lib/guest-entry-refresh.js?v=66g1"></script>
 <script src="/lib/codice-fiscale.js?v=68.1"></script>
@@ -1704,7 +1681,7 @@ const SUPABASE_URL = APP_CONFIG.supabaseUrl;
 const SUPABASE_KEY = APP_CONFIG.publicKey;
 // Read before the client below can touch stored sessions.
 var _hostDeviceAtLoad = _isHostDevice(); // var: read inside _isHostDevice while initialising
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, APP_CONFIG.mode === 'demo' ? { auth: { storageKey: `wbnb-demo-auth-${APP_CONFIG.projectRef}` } } : {});
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {});
 
 let propertyId = null;
 // Round 33 — HMAC-signed guest-session token that binds every AI request
@@ -1919,7 +1896,7 @@ function _isHostDevice() {
     if (localStorage.getItem('wbnb_host_device') === '1') return true;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || '';
-      if (/^sb-[a-z0-9]+-auth-token$/.test(k) || k.startsWith('wbnb-demo-auth-')) {
+      if (/^sb-[a-z0-9]+-auth-token$/.test(k)) {
         localStorage.setItem('wbnb_host_device', '1');
         return true;
       }
@@ -6523,10 +6500,9 @@ function setupTestModeBanner() {
   // on resize/orientation change.
   const applyBannerHeight = () => {
     const h = banner.offsetHeight || 36;
-    const demoHeight = document.querySelector('.demo-banner-r50')?.offsetHeight || 0;
-    banner.style.top = demoHeight + 'px';
-    document.documentElement.style.setProperty('--test-banner-h', (h + demoHeight) + 'px');
-    document.body.style.paddingTop = (h + demoHeight) + 'px';
+    banner.style.top = '0px';
+    document.documentElement.style.setProperty('--test-banner-h', h + 'px');
+    document.body.style.paddingTop = h + 'px';
   };
   applyBannerHeight();
   // One more pass after fonts/layout settle.

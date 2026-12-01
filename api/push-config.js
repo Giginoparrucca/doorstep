@@ -1,6 +1,6 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY, rejectDemoIntegration } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY } from './_environment.js';
 // api/push-config.js — Round 42, extended in Round 44 Phase 0.5.
 //
 // Two responsibilities, action-routed to stay under Vercel Hobby's
@@ -36,7 +36,6 @@ const TEST_RATE_WINDOW_MS = 10 * 60 * 1000;
 
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'push')) return;
   applyCors(req, res);
   if (req.method === 'OPTIONS') return res.status(200).end();
 

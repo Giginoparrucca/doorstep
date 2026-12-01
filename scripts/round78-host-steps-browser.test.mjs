@@ -115,16 +115,55 @@ try {
       await page.evaluate(P => steps.afterSave(P), P);
     });
 
-    await ok('videos: MP4/MOV only, 50 MB, 60 s, unreadable iPhone HEVC explained', async () => {
+    await ok('videos: MP4/MOV only, 50 MB, 60 s, unreadable video explained for the phone in hand, in the current language', async () => {
       await page.evaluate(() => steps.begin());
       const tryAdd = f => page.evaluate(async f => { await steps.addFiles([new File([new Uint8Array(4)], f.name, { type: f.type })].map(x => f.size ? Object.defineProperty(x, 'size', { value: f.size }) : x), null); return document.querySelector('[data-steps-status]').textContent; }, f);
       assert.match(await tryAdd({ name: 'clip.webm', type: 'video/webm' }), /Formato non supportato/);
       assert.match(await tryAdd({ name: 'big.mp4', type: 'video/mp4', size: 51 * 1024 * 1024 }), /massimo 50 MB/);
       assert.match(await tryAdd({ name: 'long.mp4', type: 'video/mp4' }), /massimo 60 secondi/);
-      assert.match(await tryAdd({ name: 'hevc.mov', type: 'video/quicktime' }), /Più compatibile/);
+      assert.match(await tryAdd({ name: 'hevc.mov', type: 'video/quicktime' }), /non riesce ad aprire questo video.*\(codice: decode\)/);
+      // The message follows a later language switch (the console starts in IT, then applies the host's language).
+      assert.match(await page.evaluate(() => { lang = 'en'; steps.render(); return document.querySelector('[data-steps-status]').textContent; }), /^This phone or browser cannot open this video\..*\(code: decode\)$/);
+      await page.evaluate(() => { lang = 'it'; steps.render(); });
+      // Advice for the phone in hand: iPhone format setting only on iPhone; Android gets gallery/HEVC advice.
+      const advice = await page.evaluate(() => ({
+        ios: HostEntrySteps.unreadableVideo('decode', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'),
+        android: HostEntrySteps.unreadableVideo('timeout', 'Mozilla/5.0 (Linux; Android 15; SM-S921B) Chrome/131'),
+        other: HostEntrySteps.unreadableVideo('weird', 'Mozilla/5.0 (X11; Linux x86_64)') }));
+      assert.match(advice.ios.en, /On iPhone: Settings → Camera → Formats/); assert.match(advice.ios.it, /Più compatibile/);
+      assert.doesNotMatch(advice.android.en, /iPhone/); assert.match(advice.android.en, /did not load in time.*High efficiency video.*\(code: timeout\)/);
+      assert.doesNotMatch(advice.android.it, /iPhone/); assert.match(advice.android.it, /Scegli dalla galleria/);
+      assert.doesNotMatch(advice.other.en, /iPhone|Android/); assert.match(advice.other.en, /\(code: decode\)$/, 'unknown reasons are reported as decode');
       assert.match(await tryAdd({ name: 'ok.mov', type: 'video/quicktime' }), /Passaggio pronto/);
       const s = (await state()).draft.find(x => x.media_type === 'video' && x.isNew);
       assert.ok(s, 'a 12 s MOV is accepted');
+    });
+
+    await ok('real probe: a recording whose length reads as Infinity (Chrome/Android) still yields its real duration', async () => {
+      const r = await page.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+        const rec = new MediaRecorder(c.captureStream(15), { mimeType: 'video/webm' }); const parts = [];
+        rec.ondataavailable = e => parts.push(e.data);
+        const stopped = new Promise(res => (rec.onstop = res)); rec.start();
+        const t0 = performance.now(); while (performance.now() - t0 < 1200) { g.fillStyle = `hsl(${(performance.now() / 5) % 360},60%,50%)`; g.fillRect(0, 0, 64, 64); await new Promise(r => setTimeout(r, 40)); }
+        rec.stop(); await stopped;
+        const blob = new Blob(parts, { type: 'video/webm' });
+        // Reproduce the Android behaviour: the reported length is Infinity until the
+        // element is asked to seek past the end (then durationchange gives the real one).
+        const P = HTMLMediaElement.prototype, dur = Object.getOwnPropertyDescriptor(P, 'duration'), cur = Object.getOwnPropertyDescriptor(P, 'currentTime');
+        const hidden = new WeakSet();
+        Object.defineProperty(P, 'duration', { configurable: true, get() { return hidden.has(this) ? dur.get.call(this) : Infinity; } });
+        Object.defineProperty(P, 'currentTime', { configurable: true, get() { return cur.get.call(this); }, set(v) { if (v > 1e6 && !hidden.has(this)) { hidden.add(this); setTimeout(() => this.dispatchEvent(new Event('durationchange')), 30); } cur.set.call(this, Math.min(v, 1e6)); } });
+        let raw, info;
+        try {
+          raw = await new Promise(res => { const v = document.createElement('video'); v.onloadedmetadata = () => res(v.duration); v.src = URL.createObjectURL(blob); });
+          info = await HostEntrySteps.probeVideo(blob);
+        } finally { Object.defineProperty(P, 'duration', dur); Object.defineProperty(P, 'currentTime', cur); }
+        return { raw: String(raw), duration: info.duration, left: document.querySelectorAll('body > video').length };
+      });
+      assert.equal(r.raw, 'Infinity', 'the browser first reports no length, as on Android');
+      assert.ok(r.duration > 0.8 && r.duration < 3, `real length found: ${r.duration}`);
+      assert.equal(r.left, 0, 'the hidden probe element is removed');
     });
 
     await ok('limits: 10 shared (add buttons go away), 5 per room via the selector', async () => {

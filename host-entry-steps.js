@@ -40,12 +40,23 @@
       const url = URL.createObjectURL(file);
       const v = document.createElement('video');
       v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+      // Some Android browsers only load media attached to the page.
+      v.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:-10px;';
+      try { document.body.appendChild(v); } catch (_) {}
       let done = false;
-      const finish = (val, err) => { if (done) return; done = true; URL.revokeObjectURL(url); err ? reject(err) : resolve(val); };
+      const finish = (val, err) => { if (done) return; done = true; try { v.remove(); } catch (_) {} URL.revokeObjectURL(url); err ? reject(err) : resolve(val); };
       const timer = setTimeout(() => finish(null, new Error('timeout')), 15000);
       v.onerror = () => { clearTimeout(timer); finish(null, new Error('decode')); };
       v.onloadedmetadata = () => {
         const duration = v.duration;
+        if (duration === Infinity && !v._seekedEnd) {
+          // Chrome on Android reports Infinity for some phone recordings until it
+          // seeks to the end; the real length then arrives with durationchange.
+          v._seekedEnd = true;
+          v.ondurationchange = () => { if (Number.isFinite(v.duration) && v.duration > 0) { v.ondurationchange = null; v.onloadedmetadata(); } };
+          try { v.currentTime = 1e7; } catch (_) {}
+          return;
+        }
         if (!Number.isFinite(duration)) { clearTimeout(timer); return finish(null, new Error('duration')); }
         v.onseeked = () => {
           let poster = null;
@@ -64,6 +75,21 @@
       };
       v.src = url;
     });
+  }
+
+  // Why a video could not be read, and what to do, for the phone in hand.
+  function unreadableVideo(reason, ua) {
+    ua = ua || (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+    const code = /^(decode|timeout|duration)$/.test(reason || '') ? reason : 'decode';
+    const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document);
+    const android = /Android/.test(ua);
+    const why = code === 'timeout' ? ['Il video non si è caricato in tempo.', 'The video did not load in time.']
+      : code === 'duration' ? ['Non riesco a leggere la durata del video.', 'The video length cannot be read.']
+      : ['Questo telefono o browser non riesce ad aprire questo video.', 'This phone or browser cannot open this video.'];
+    const fix = ios ? ['Su iPhone: Impostazioni → Fotocamera → Formati → «Più compatibile», poi registralo di nuovo.', 'On iPhone: Settings → Camera → Formats → «Most Compatible», then record it again.']
+      : android ? ['Riprova con «Scegli dalla galleria». Se non va, nella fotocamera disattiva «Video ad alta efficienza» (HEVC) e registra di nuovo un video breve.', 'Try again with «Choose from gallery». If it still fails, turn off «High efficiency video» (HEVC) in the camera settings and record a short video again.']
+      : ['Prova un video MP4 registrato dal telefono, oppure una foto.', 'Try an MP4 video recorded on a phone, or a photo.'];
+    return { it: `${why[0]} ${fix[0]} (codice: ${code})`, en: `${why[1]} ${fix[1]} (code: ${code})` };
   }
 
   function create(opts) {
@@ -88,9 +114,13 @@
     function countIn(roomId, except) { return draft.filter(s => !s._removed && keyOf(s) === (roomId || '') && s !== except).length; }
     function paintStatus() {
       const el = container && container.querySelector('[data-steps-status]');
-      if (el) { el.textContent = status.msg || ''; el.style.color = status.bad ? '#b03939' : 'var(--ink-soft)'; }
+      if (el) { const m = status.msg; el.textContent = (m && typeof m === 'object' ? t(m.it, m.en) : m) || ''; el.style.color = status.bad ? '#b03939' : 'var(--ink-soft)'; }
     }
+    // Messages keep both languages and are shown in the current one, so a language
+    // switch after the message (the console starts in IT, then applies the host's
+    // language) never leaves it in the other language.
     function setStatus(msg, bad) { status = { msg: msg || '', bad: !!bad }; paintStatus(); }
+    const L = (a, b) => ({ it: a, en: b });
     async function signedUrl(path) {
       if (!path) return null;
       const { data, error } = await client().storage.from(BUCKET).createSignedUrl(path, 3600);
@@ -107,7 +137,7 @@
           .eq('property_id', pid).order('position', { ascending: true }));
       } catch (e) { error = e; }
       if (token !== generation) return;
-      if (error) { baseline = snapshot(draft); render(); setStatus(t('Passaggi non disponibili: ricarica la pagina.', 'Steps unavailable: reload the page.'), true); return; }
+      if (error) { baseline = snapshot(draft); render(); setStatus(L('Passaggi non disponibili: ricarica la pagina.', 'Steps unavailable: reload the page.'), true); return; }
       saved = (data || []).map(s => ({ ...s, _ord: s.position }));
       await Promise.all(saved.map(async s => { s._url = await signedUrl(s.media_type === 'video' ? (s.poster_path || null) : s.media_path); s._video = s.media_type === 'video' ? await signedUrl(s.media_path) : null; }));
       if (token !== generation) return;
@@ -128,31 +158,31 @@
       const files = [...(fileList || [])];
       for (const file of files) {
         if (countIn(roomId) >= (roomId ? MAX_ROOM : MAX_SHARED)) {
-          setStatus(roomId ? t('Massimo 5 passaggi per camera.', 'Up to 5 steps per room.') : t('Massimo 10 passaggi per tutti gli ospiti.', 'Up to 10 steps for all guests.'), true); break;
+          setStatus(roomId ? L('Massimo 5 passaggi per camera.', 'Up to 5 steps per room.') : L('Massimo 10 passaggi per tutti gli ospiti.', 'Up to 10 steps for all guests.'), true); break;
         }
         busy++; render();
         try {
           const step = { id: uuid(), room_id: roomId || null, caption_it: '', caption_en: '', _new: true, _ord: countIn(roomId) + 1 };
           if (/^image\//.test(file.type)) {
             let jpeg;
-            try { jpeg = await reencode(file); } catch (_) { setStatus(t('Impossibile aprire la foto. Scegli un altro file (JPG o PNG).', 'Cannot open this photo. Choose another file (JPG or PNG).'), true); continue; }
+            try { jpeg = await reencode(file); } catch (_) { setStatus(L('Impossibile aprire la foto. Scegli un altro file (JPG o PNG).', 'Cannot open this photo. Choose another file (JPG or PNG).'), true); continue; }
             Object.assign(step, { media_type: 'photo', file: jpeg, ext: 'jpg' });
           } else if (file.type === 'video/mp4' || file.type === 'video/quicktime' || /\.(mp4|mov)$/i.test(file.name || '')) {
-            if (file.size > MAX_VIDEO_BYTES) { setStatus(t('Video troppo grande: massimo 50 MB.', 'Video too large: up to 50 MB.'), true); continue; }
+            if (file.size > MAX_VIDEO_BYTES) { setStatus(L('Video troppo grande: massimo 50 MB.', 'Video too large: up to 50 MB.'), true); continue; }
             let info;
-            try { info = await probe(file); } catch (_) {
-              setStatus(t('Questo video non si apre qui. Su iPhone: Impostazioni → Fotocamera → Formati → «Più compatibile», poi registralo di nuovo.', 'This video cannot be opened here. On iPhone: Settings → Camera → Formats → «Most Compatible», then record it again.'), true); continue;
+            try { info = await probe(file); } catch (e) {
+              setStatus(unreadableVideo(e && e.message), true); continue;
             }
-            if (!info || !(info.duration > 0) || info.duration > MAX_VIDEO_SECONDS + 0.5) { setStatus(t('Video troppo lungo: massimo 60 secondi.', 'Video too long: up to 60 seconds.'), true); continue; }
+            if (!info || !(info.duration > 0) || info.duration > MAX_VIDEO_SECONDS + 0.5) { setStatus(L('Video troppo lungo: massimo 60 secondi.', 'Video too long: up to 60 seconds.'), true); continue; }
             const ext = file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '') ? 'mov' : 'mp4';
             Object.assign(step, { media_type: 'video', file, ext, poster: info.poster || null, duration: info.duration });
           } else {
-            setStatus(t('Formato non supportato: foto, oppure video MP4/MOV.', 'Unsupported format: a photo, or an MP4/MOV video.'), true); continue;
+            setStatus(L('Formato non supportato: foto, oppure video MP4/MOV.', 'Unsupported format: a photo, or an MP4/MOV video.'), true); continue;
           }
           const preview = step.media_type === 'photo' ? step.file : step.poster;
           if (preview) { step._url = URL.createObjectURL(preview); objectUrls.add(step._url); }
           if (step.media_type === 'video') { step._video = URL.createObjectURL(step.file); objectUrls.add(step._video); }
-          draft.push(step); renumber(); setStatus(t('Passaggio pronto — premi Salva Dettagli Proprietà.', 'Step ready — press Save Property Details.'));
+          draft.push(step); renumber(); setStatus(L('Passaggio pronto — premi Salva Dettagli Proprietà.', 'Step ready — press Save Property Details.'));
         } finally { busy--; render(); }
       }
     }
@@ -172,7 +202,7 @@
       const s = draft.find(x => x.id === id); if (!s || !editing) return;
       const target = roomId || null;
       if ((s.room_id || null) === target) return;
-      if (countIn(target, s) >= (target ? MAX_ROOM : MAX_SHARED)) { setStatus(target ? t('Quella camera ha già 5 passaggi.', 'That room already has 5 steps.') : t('Ci sono già 10 passaggi per tutti gli ospiti.', 'There are already 10 steps for all guests.'), true); render(); return; }
+      if (countIn(target, s) >= (target ? MAX_ROOM : MAX_SHARED)) { setStatus(target ? L('Quella camera ha già 5 passaggi.', 'That room already has 5 steps.') : L('Ci sono già 10 passaggi per tutti gli ospiti.', 'There are already 10 steps for all guests.'), true); render(); return; }
       s.room_id = target; s._ord = countIn(target, s) + 1; renumber(); render();
     }
     function setCaption(id, lg, value) {
@@ -357,5 +387,5 @@
     return { load, begin, reset, dirty, pending, save, afterSave, addFiles, move, remove, setRoom, setCaption, preview, render, loadedFor: () => loadedFor,
       _state: () => ({ editing, draft: ordered(draft).map(s => ({ id: s.id, room_id: s.room_id || null, media_type: s.media_type, ord: s._ord, caption_it: s.caption_it, caption_en: s.caption_en, isNew: !!s._new })), loadedFor }) };
   }
-  root.HostEntrySteps = { create, reencodePhoto, probeVideo, MAX_SHARED, MAX_ROOM, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS };
+  root.HostEntrySteps = { create, unreadableVideo, reencodePhoto, probeVideo, MAX_SHARED, MAX_ROOM, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS };
 })(typeof window !== 'undefined' ? window : globalThis);

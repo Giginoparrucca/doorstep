@@ -7,6 +7,16 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Check-in steps: video error in the host's language, with advice for the phone in hand (Claude, 1 December 2026)
+
+**Reported by Daniele** (screenshot, Android phone, console in English): after adding a video, the step editor showed an Italian message about iPhone settings.
+
+- **Why it was Italian:** the editor stored the message already translated, at the moment of the error. The console starts in Italian and applies the host's language a moment later, so a message could stay in the old language. Now every editor message keeps both languages and is shown in the current one, including after a switch.
+- **Why it spoke of iPhone:** there was one message for every unreadable video, written for iPhone HEVC files. Now it says what went wrong (the browser cannot open it, it did not load in time, or its length cannot be read, with a short code) and gives advice for the phone in use: iPhone → «Most Compatible» format; Android → «Choose from gallery», then turn off «High efficiency video»; other → MP4 or a photo.
+- **More Android videos accepted:** Chrome on Android reports some phone recordings as having no length («Infinity») until it jumps to the end. The reader now does that jump and reads the real length; the 60-second limit still applies. The hidden reader is also attached to the page while it works (some Android browsers load media only then) and removed afterwards.
+- **Tests:** `round78-host-steps-browser` (20 checks at 390/1280): the message follows a language switch; iPhone/Android/other advice; unknown reasons reported as `decode`; the real reader with the Android «Infinity» behaviour reproduced finds the true length and leaves no element behind.
+- **Status:** PR pending.
+
 ### Demo environment retired (Claude, 1 December 2026)
 
 **Asked by Daniele** («We don't need the demo anymore. Can we get rid of it?»; after the pros and cons, «Go ahead»): remove the demo code and the demo website, and **pause** the demo database instead of deleting it.

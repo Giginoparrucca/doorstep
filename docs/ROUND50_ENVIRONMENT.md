@@ -1,6 +1,6 @@
 # Round 50 Phase 1 - Environment configuration
 
-> **Retired 1 Dec 2026.** The demo environment was removed at Daniele's request: the demo code, the `welcomebnb-demo` website and the demo checks are gone, and the demo database is paused. Production is the only environment. This page is kept as history.
+> **Retired 1 Dec 2026.** The demo environment was removed at Daniele's request: the demo code, the `welcomebnb-demo` website and the demo checks are gone, and the demo database is no longer used (pause or deletion pending with Daniele). Production is the only environment. This page is kept as history.
 
 Production and demo use the same code. `lib/environment.mjs` defines the public
 contract; `api/_environment.js` validates it at each function cold start. Every

@@ -23,7 +23,7 @@ Newest entries at the top of each section.
 - **AGENTS.md:** the Round 50 section now says the demo is retired and must not be recreated without a new confirmed Round.
 - **Gate:** local `npm run test:all` **PASS 175 / FAIL 1 / SKIP 0**: the failure is the named container-only `share-browser` (Chromium/Playwright mismatch in this container; Daniele accepted it on 30 Nov); the three demo skips are gone. CI `regression` green.
 - **Shipped:** PR #366 merged as `bfde0fe`. Production `app-bootstrap.js`, `index.html` and `host-console.html` are identical to main; `/demo-launch.html` now answers 404. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 5**: iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key). (The demo-origin skip is gone.)
-- **Infrastructure — needs Daniele:**
+- **Infrastructure (done 1 Dec, except the optional DNS record):**
   - **Demo website** (Vercel project `welcomebnb-demo`): **deleted by Daniele on 1 Dec**; verified, the Vercel API answers 404 «Project not found».
   - **Demo database** (Supabase «WelcomeBnB Demo»): pausing is refused on a paid plan, so Daniele chose deletion and **deleted it on 1 Dec**. Verified: the Supabase project list now holds only production («Doorstep app», healthy), and `app.welcomebnb.it` answers 200.
   - **DNS:** if `demo.welcomebnb.it` has a record at the domain provider, remove it. Daniele will do it later; the website behind it no longer exists, so nothing is served there.
@@ -131,7 +131,7 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 - **Demo — BLOCKED.**
   - The demo project `wmegnnlmcrabndyzywmj` is about 30 migrations behind production: its newest is from Round 63. It lacks `host_can_write()` (Round 72) and everything after, so the Round 78 migration cannot be applied there on its own.
   - The demo reset (`demo_reset_v1`) never deletes properties or their steps, so once the schema is current, 3 sample steps added once by a presenter will survive every reset.
-  - **Needs Daniele:** bringing the demo database up to date is a separate task (all migrations from Round 64 on, then demo smoke tests). Until then, prospects do not see the photo steps in the demo.
+  - ~~Needs Daniele~~ (moot: demo retired and deleted on 1 Dec 2026): bringing the demo database up to date is a separate task (all migrations from Round 64 on, then demo smoke tests). Until then, prospects do not see the photo steps in the demo.
 - **Tests.**
   - New `round78-chat-steps` (3 actual chat turns over the real handler and policy): no caption before release; released with room A → shared + room A, never room B, no path/URL; no room → shared only.
   - `round51-readiness` extended: steps only → done; the admin report reads step counts in one query (5 reads, was 4).

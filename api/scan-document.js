@@ -1,5 +1,7 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
+import { callClaude } from '../lib/ai-models.mjs';
+import { onAiBackup } from './_ai-events.js';
 import { rejectInvalidEnvironment, SUPABASE_URL } from './_environment.js';
 // api/scan-document.js — WelcomeBnB ID / passport scan endpoint.
 //
@@ -104,25 +106,18 @@ Rules:
 - surname and name in ALL CAPS as on document
 - If the document spans multiple pages, extract from whichever page shows the identity data.`;
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        // claude-sonnet-4-5 was retired on 30 Nov 2026 (requests failed with
-        // «model not found»). Current Sonnet; thinking off (between_tools: the
-        // model answers directly, as before) so a scan stays quick.
-        model: 'claude-sonnet-5-5',
+    // Round 80: the model and its settings come from lib/ai-models.mjs; a
+    // retired or unavailable primary is replaced by the backup for this call.
+    const { response } = await callClaude({
+      apiKey: ANTHROPIC_KEY,
+      base: {
         max_tokens: 2048,
-        thinking: { type: 'between_tools' },
         messages: [{
           role: 'user',
           content: [docBlock, { type: 'text', text: extractionPrompt }],
         }],
-      }),
+      },
+      onBackup: onAiBackup,
     });
     const data = await response.json();
     if (data.error) return res.status(500).json({ error: data.error.message });

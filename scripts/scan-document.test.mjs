@@ -57,11 +57,14 @@ function mockReq({ method = 'POST', token = tokenA, origin = 'https://app.welcom
 // hold a JSON blob. We let the test drive what the "model" returns.
 let nextAnthropicReply = null;
 let nextAnthropicError = null;
+let retiredPrimary = false;
 const fetchCalls = [];
 global.fetch = async (url, opts = {}) => {
   fetchCalls.push({ url: String(url), method: opts.method, body: opts.body });
   const u = String(url);
   if (u.includes('api.anthropic.com')) {
+    // Round 80: the primary model can be made «retired» for one case.
+    if (retiredPrimary && JSON.parse(opts.body).model === 'claude-sonnet-5-5') return json({ type: 'error', error: { type: 'not_found_error', message: 'model: claude-sonnet-5-5 was not found' } }, 404);
     if (nextAnthropicError) return json({ error: { message: nextAnthropicError } });
     return json({
       content: [{ type: 'text', text: JSON.stringify(nextAnthropicReply) }],
@@ -237,6 +240,26 @@ const sampleB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z
         `body property_id must never leak into Supabase traffic: ${c.url} / ${c.body}`);
     }
   }
+}
+
+// ── 12. Round 80: primary model retired → same scan on the backup, recorded ──
+{
+  retiredPrimary = true;
+  nextAnthropicReply = { surname: 'BIANCHI', name: 'ANNA', sex: 'F', date_of_birth: '1990-05-01',
+    place_of_birth: '', birth_country: '', birth_province: '', citizenship: '',
+    document_type: 'passport', document_number: '', expiry_date: '', issuing_country: '', confidence: 'high' };
+  const { res, calls } = await run(mockReq({ body: { image_base64: sampleB64 } }));
+  retiredPrimary = false;
+  assert.equal(res.statusCode, 200, 'the guest sees no error');
+  assert.equal(res.body.data.surname, 'BIANCHI');
+  const models = calls.filter(c => c.url.includes('api.anthropic.com')).map(c => JSON.parse(c.body));
+  assert.deepEqual(models.map(b => b.model), ['claude-sonnet-5-5', 'claude-opus-5-5'], 'primary once, then the backup once');
+  assert.equal(models[1].thinking, undefined, 'backup: no Sonnet-only thinking setting');
+  assert.deepEqual(models[1].output_config, { effort: 'low' }, 'backup: its own setting');
+  assert.equal(models[1].messages[0].content[0].source.data, sampleB64, 'same document');
+  const ev = calls.find(c => c.url.includes('/rest/v1/ai_model_events') && c.method === 'POST');
+  assert.ok(ev, 'backup use recorded');
+  assert.deepEqual(JSON.parse(ev.body), { kind: 'backup_used', model: 'claude-sonnet-5-5', reason: 'model_not_found', emailed: false });
 }
 
 console.log('PASS scan-document: method/origin/token/missing/oversize gates, image & PDF content blocks, happy-path reply round-trip, future-DOB null+warning, unparseable 422, Anthropic error 500, token-driven propertyId.');

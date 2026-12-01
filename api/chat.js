@@ -4,7 +4,7 @@ import { rejectInvalidEnvironment, SUPABASE_URL } from './_environment.js';
 import { buildServerChatContext, selectChatMessages } from './_chat-context.js';
 // api/chat.js — WelcomeBnB chat endpoint
 //
-// Round 16: Sonnet 4.5 + streaming + vision + contextual followups.
+// Round 16: Sonnet + streaming + vision + contextual followups (Sonnet 5.5 since 1 Dec 2026).
 // Round 33: origin allowlist, guest-token auth, size caps, session/property
 // rate limits, per-property monthly budget cap, api_usage recording,
 // graceful degrade to escalated=true when limited or over budget.
@@ -235,9 +235,13 @@ ${propertyContext || 'No property data available.'}${stayCtx}${weatherCtx}${serv
   }
 
   const requestBody = {
-    model: 'claude-sonnet-4-5',
+    // claude-sonnet-4-5 was retired on 30 Nov 2026. Current Sonnet with thinking
+    // off (between_tools: the model answers directly, as before; short notes it
+    // writes between searches arrive as thinking blocks, which the stream ignores).
+    model: 'claude-sonnet-5-5',
     max_tokens: 2048,
-    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+    thinking: { type: 'between_tools' },
+    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }],
     system: [
       { type: 'text', text: stableSystemBlock, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: variableSystemBlock },

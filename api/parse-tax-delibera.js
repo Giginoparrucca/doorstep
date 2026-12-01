@@ -31,7 +31,8 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const MAX_BODY_BYTES     = 40 * 1024;
 const HOURLY_LIMIT       = 10;
-const CLAUDE_MODEL       = 'claude-sonnet-4-5';
+// claude-sonnet-4-5 was retired on 30 Nov 2026; current Sonnet, thinking off.
+const CLAUDE_MODEL       = 'claude-sonnet-5-5';
 const CLAUDE_MAX_TOKENS  = 1400;
 
 export default async function handler(req, res) {
@@ -138,6 +139,7 @@ Reply language for labels and source_note: ${langIT ? 'Italian' : 'English'}.`;
       body: JSON.stringify({
         model: CLAUDE_MODEL,
         max_tokens: CLAUDE_MAX_TOKENS,
+        thinking: { type: 'between_tools' },
         system,
         messages: [{ role: 'user', content: userPrompt }],
       }),
@@ -150,7 +152,8 @@ Reply language for labels and source_note: ${langIT ? 'Italian' : 'English'}.`;
     const data = await upstream.json();
     inputTokens  = data?.usage?.input_tokens  || 0;
     outputTokens = data?.usage?.output_tokens || 0;
-    const rawText = data.content?.[0]?.text || '';
+    // Read the text block by type: newer models may put a thinking block first.
+    const rawText = (data.content || []).filter(b => b.type === 'text').map(b => b.text || '').join('');
     try {
       anthropicJson = JSON.parse(rawText);
     } catch (_) {

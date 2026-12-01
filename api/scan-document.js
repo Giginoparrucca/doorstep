@@ -112,8 +112,12 @@ Rules:
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 1024,
+        // claude-sonnet-4-5 was retired on 30 Nov 2026 (requests failed with
+        // «model not found»). Current Sonnet; thinking off (between_tools: the
+        // model answers directly, as before) so a scan stays quick.
+        model: 'claude-sonnet-5-5',
+        max_tokens: 2048,
+        thinking: { type: 'between_tools' },
         messages: [{
           role: 'user',
           content: [docBlock, { type: 'text', text: extractionPrompt }],

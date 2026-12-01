@@ -7,6 +7,10 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 79 — Check-in videos converted on the server (Claude, from 1 December 2026)
+
+**Confirmed by Daniele on 1 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round79_video_conversion.md`. Cause: a normal Samsung HEVC video was refused because Chrome on that phone cannot play HEVC in a web page; videos also carried the filming location. The phase table is in **Current round — in-flight**.
+
 ### Check-in steps: video error in the host's language, with advice for the phone in hand (Claude, 1 December 2026)
 
 **Reported by Daniele** (screenshot, Android phone, console in English): after adding a video, the step editor showed an Italian message about iPhone settings.
@@ -1777,6 +1781,19 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 79 — Check-in videos converted on the server**
+
+Daniele confirmed on 1 December 2026 after the plain-language recap. Specification: `PLAN_round79_video_conversion.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Server conversion | in-progress — Claude Opus 5.5 | Migration, conversion function with ffmpeg, Vercel config; PGlite + real-ffmpeg handler tests; production migration verified. |
+| 2 — Host editor | pending | Original upload, file-based length, statuses, resume. |
+| 3 — Guest app and chat | pending | Only converted (`ready`) videos signed, counted, described. |
+| 4 — Tests and close | pending | Full suite, CI, live smoke, guide line, Daniele's real-phone check. |
+
+### Previous round — Round 78 (open: real-device checks, 1 December 2026)
 
 **Round 78 — Photos and videos in the check-in instructions**
 

@@ -11,6 +11,19 @@ Newest entries at the top of each section.
 
 **Confirmed by Daniele on 1 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round79_video_conversion.md`. Cause: a normal Samsung HEVC video was refused because Chrome on that phone cannot play HEVC in a web page; videos also carried the filming location. The phase table is in **Current round — in-flight**.
 
+- **Feasibility (before the plan):** `ffmpeg-static` has the HEVC decoder and libx264; a 14 s 1080×1920 HEVC clip with a location tag converts here in ~5 s to a 1.4 MB 720×1280 H.264 file with no location.
+- **Phase 1 — server conversion:**
+  - Migration `20261201120000_round79_entry_video_conversion.sql`: `media_status` (processing/ready/failed, default ready), `source_path`, `convert_started_at`; a SECURITY INVOKER trigger lets only the server change status, original, claim or media (a host's video is forced to `processing`, fixed `.mp4` target, no poster); originals go to the purge queue; storage accepts `{step}-source.mp4|.mov`.
+  - `api/entry-media-convert.js`: host session → owner + `host_can_write` → conditional claim (stale after 10 min) → download → ffmpeg to H.264/AAC MP4 ≤ 1280 px, `-map_metadata -1`, faststart, poster at ~1 s → upload → `ready`, original removed. Unreadable / > 60 s / missing → `failed`. Storage outage or missing ffmpeg → claim released for a retry. `GET ?health=1` runs `ffmpeg -version` only.
+  - Vercel: `maxDuration 300`, ffmpeg binary listed in `includeFiles`. Preview and production health checks: `{"converter":"present"}`.
+- **Phase 2 — host editor:** length read from the MP4/MOV container (`moov/mvhd` with `Blob.slice`, no playback); original uploaded as `-source.*`, no client poster; conversion started after save and resumed when the page opens (busy → asked again every 15 s, up to 20 times); badges and preview IT/EN; admin view never converts; script `?v=3`, guides `79.1`.
+- **Phase 3 — guests and chat:** `media_status=eq.ready` in `/api/guest` and the chat context.
+- **Tests:** new `round79-entry-video-db` (9), `round79-entry-video-convert` (9, real ffmpeg: no location even in the raw bytes), `round79-host-video-browser` (6, real HEVC/faststart/MOV files), `round79-convert.test.live`; Round 78 guest/chat/editor tests now include processing and failed rows that must never be signed, counted or described.
+- **Gate:** local `npm run test:all` **PASS 178 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` green.
+- **Production:** the first migration attempt timed out waiting for Daniele's Supabase approval (nothing applied); on his «Retry» it applied. Verified: 3 columns, 2 triggers, the status trigger is not SECURITY DEFINER and not callable, 2 storage policies with `-source`, 0 steps; schema-drift lookup **51/51** including `round79_entry_video_conversion`.
+- **Shipped:** PR #368 merged as `98dde98`. Production `host-entry-steps.js`, `host-console.html`, `host-guides.js` identical to main; `npm run test:live` with `CONVERT_SMOKE_ORIGIN` **PASS 5 / FAIL 0 / SKIP 5** (iReservation probe off, two service-key probes, rate-limit probe, schema drift — service key; the drift check was done through the Supabase connection instead).
+- **Next — needs Daniele:** add the same Samsung HEVC video on his phone (reload the console first), save, wait for «Preparing the video», then open a test booking's guest link after check-in and play it.
+
 ### Check-in steps: video error in the host's language, with advice for the phone in hand (Claude, 1 December 2026)
 
 **Reported by Daniele** (screenshot, Android phone, console in English): after adding a video, the step editor showed an Italian message about iPhone settings.
@@ -1788,10 +1801,10 @@ Daniele confirmed on 1 December 2026 after the plain-language recap. Specificati
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Server conversion | in-progress — Claude Opus 5.5 | Migration, conversion function with ffmpeg, Vercel config; PGlite + real-ffmpeg handler tests; production migration verified. |
-| 2 — Host editor | pending | Original upload, file-based length, statuses, resume. |
-| 3 — Guest app and chat | pending | Only converted (`ready`) videos signed, counted, described. |
-| 4 — Tests and close | pending | Full suite, CI, live smoke, guide line, Daniele's real-phone check. |
+| 1 — Server conversion | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | Migration `round79_entry_video_conversion` applied and verified (schema-drift lookup 51/51); `api/entry-media-convert.js` with ffmpeg-static 5.3.0; ffmpeg runs on Vercel (health check). |
+| 2 — Host editor | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | Length from the file (HEVC accepted), original upload, «Preparing»/«Not converted» IT/EN, start + resume; no camera-setting advice. |
+| 3 — Guest app and chat | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | `/api/guest` and chat read `media_status=eq.ready` only. |
+| 4 — Tests and close | **partial** — PR #368 — Claude Opus 5.5: full suite, CI, live smoke, host guide IT/EN. **Real-phone check pending — needs Daniele** (same Samsung HEVC video). | Full suite, CI, live smoke, guide, real device. |
 
 ### Previous round — Round 78 (open: real-device checks, 1 December 2026)
 

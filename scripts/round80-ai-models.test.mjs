@@ -119,3 +119,55 @@ await ok('check_ok is recorded without email; unknown kinds are refused; text is
 });
 
 console.log(`PASS round80 ai models (phase 1): ${passes} checks — settings per model, env override, backup only for retired/unavailable models, one retry, streaming, alert email to admins once a day, no address logged`);
+
+// ── Phase 2: daily check ─────────────────────────────────────────────
+const H = await import('../api/_ai-health.js');
+const fs = await import('node:fs');
+function checkWorld(answers) {
+  const calls = [], events = [];
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url); calls.push({ url: u.href, method: init.method || 'GET', body: init.body });
+    if (u.hostname === 'api.anthropic.com') { const model = JSON.parse(init.body).model; const a = answers[model]; if (a instanceof Error) throw a; return a; }
+    return new Response(null, { status: 204 });
+  };
+  return { calls, events, fetchImpl, record: async (kind, d) => { events.push({ kind, ...d }); } };
+}
+await ok('daily check: both models answer → check_ok for each; tiny requests with each model\'s own settings; old events purged', async () => {
+  const w = checkWorld({ 'claude-sonnet-5-5': res(200, { content: [] }), 'claude-opus-5-5': res(200, { content: [] }) });
+  const now = Date.parse('2026-12-02T04:00:00Z');
+  const out = await H.runAiModelCheck({ fetchImpl: w.fetchImpl, record: w.record, env: {}, apiKey: 'k', serviceKey: 's', now: () => now });
+  assert.deepEqual(out.results, { 'claude-sonnet-5-5': 'ok', 'claude-opus-5-5': 'ok' });
+  assert.deepEqual(w.events.map(e => [e.kind, e.model]).sort(), [['check_ok', 'claude-opus-5-5'], ['check_ok', 'claude-sonnet-5-5']]);
+  const bodies = w.calls.filter(c => c.url.includes('anthropic')).map(c => JSON.parse(c.body));
+  for (const b of bodies) { assert.ok(b.max_tokens <= 64); assert.equal(JSON.stringify(b.messages).length < 120, true, 'no guest data, tiny prompt'); }
+  assert.deepEqual(bodies.find(b => b.model === 'claude-sonnet-5-5').thinking, { type: 'between_tools' });
+  const del = w.calls.find(c => c.method === 'DELETE');
+  assert.match(decodeURIComponent(del.url), /ai_model_events\?created_at=lt\.2026-09-03T04:00:00\.000Z/, '90 days kept');
+});
+await ok('daily check: a retired model and an outage are recorded as check_failed with a reason', async () => {
+  const w = checkWorld({ 'claude-sonnet-5-5': res(404, { error: { type: 'not_found_error' } }), 'claude-opus-5-5': new Error('ETIMEDOUT') });
+  const out = await H.runAiModelCheck({ fetchImpl: w.fetchImpl, record: w.record, env: {}, apiKey: 'k', serviceKey: 's' });
+  assert.deepEqual(out.results, { 'claude-sonnet-5-5': 'failed', 'claude-opus-5-5': 'failed' });
+  assert.deepEqual(w.events.map(e => [e.kind, e.model, e.reason]).sort(), [['check_failed', 'claude-opus-5-5', 'unreachable'], ['check_failed', 'claude-sonnet-5-5', 'model_not_found']]);
+});
+await ok('retirement warning: from 60 days before the announced date (not earlier), with the date', async () => {
+  const profiles = { ...M.PROFILES, 'claude-sonnet-5-5': { ...M.PROFILES['claude-sonnet-5-5'], retires: '2027-03-01' } };
+  for (const [day, warned] of [['2026-12-30', false], ['2026-12-31', true], ['2027-02-28', true]]) {
+    const w = checkWorld({ 'claude-sonnet-5-5': res(200, {}), 'claude-opus-5-5': res(200, {}) });
+    await H.runAiModelCheck({ fetchImpl: w.fetchImpl, record: w.record, env: {}, apiKey: 'k', serviceKey: 's', profiles, now: () => Date.parse(day + 'T04:00:00Z') });
+    const ev = w.events.find(e => e.kind === 'retirement_soon');
+    assert.equal(!!ev, warned, day);
+    if (ev) { assert.equal(ev.model, 'claude-sonnet-5-5'); assert.equal(ev.retires, '2027-03-01'); }
+  }
+  assert.match(E.alertEmail('retirement_soon', { model: 'claude-sonnet-5-5', retires: '2027-03-01' }).html, /il 2027-03-01.*on 2027-03-01/s);
+});
+await ok('the daily cron runs the check first, capped, and a failure never stops the calendar sync', async () => {
+  const src = fs.readFileSync(new URL('../api/ical-sync.js', import.meta.url), 'utf8');
+  const cron = src.slice(src.indexOf('if (CRON_SECRET && token === CRON_SECRET)'), src.indexOf('return await handleCronSync(res);') + 40);
+  assert.match(cron, /try \{ await Promise\.race\(\[runAiModelCheck\(\), new Promise\(r => setTimeout\(r, 25000\)\)\]\); \}\s*catch/);
+  assert.ok(cron.indexOf('runAiModelCheck') < cron.indexOf('handleCronSync'));
+  const { deploymentConfig } = await import('../lib/deployment-config.mjs');
+  assert.equal(deploymentConfig({}).functions['api/ical-sync.js'].maxDuration, 120);
+  assert.ok(deploymentConfig({}).crons.some(c => c.path === '/api/ical-sync'), 'daily cron exists');
+});
+console.log(`PASS round80 ai models (phase 2): daily check ok/failed, retirement warning window, 90-day purge, cron wiring`);

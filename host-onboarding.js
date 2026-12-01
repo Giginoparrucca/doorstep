@@ -297,12 +297,16 @@
     });
   }
   function repaint() {
+    // The help button exists on every page: relabel it on every language switch,
+    // before the checklist checks below (it stayed «Aiuto» in English, 1 Dec 2026).
+    var label = document.querySelector('.obx-support-fab-label');
+    if (label) label.textContent = hk('obx_help_fab', it() ? 'Aiuto' : 'Help');
+    var fab = document.getElementById(SEL_WIDGET);
+    if (fab) fab.setAttribute('aria-label', hk('obx_help_open', it() ? 'Apri assistenza' : 'Open help'));
     if (!latestInputs || !W.propertyData || readinessPropertyId !== W.propertyData.id) return;
     latestInputs.property = W.propertyData;
     latestInputs.taxRules = Array.isArray(W.propertyData.tax_rules) ? W.propertyData.tax_rules : [];
     _paintChecklist(latestInputs);
-    var label = document.querySelector('.obx-support-fab-label');
-    if (label) label.textContent = hk('obx_help_fab');
   }
 
   // ── sidebar readiness dot ───────────────────────────────────────────

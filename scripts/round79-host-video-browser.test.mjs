@@ -35,7 +35,7 @@ const ok = async (name, fn) => { await fn(); passes++; console.log('  ✓ ' + na
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
-  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"></head><body><div id="entryStepsSection"></div></body></html>`);
+  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"></head><body><fieldset id="propertyFormBody"><div id="entryStepsSection"></div></fieldset></body></html>`);
   await page.addScriptTag({ content: mod });
   await page.evaluate(P => {
     window.calls = []; window.db = []; window.convertAnswer = { status: 'ready' }; window.editable = true; window.lang = 'it';
@@ -54,7 +54,7 @@ try {
     };
     window.fakeClient = { from: q, storage: { from: bucket => ({
       createSignedUrl: async p => { calls.push({ kind: 'sign', path: p }); return { data: { signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, error: null }; },
-      upload: async (p, file, o) => { calls.push({ kind: 'upload', bucket, path: p, type: o.contentType, size: file.size }); return { error: null }; },
+      upload: async (p, file, o) => { calls.push({ kind: 'upload', bucket, path: p, type: o.contentType, size: file.size, statusDuring: document.querySelector('[data-steps-status]').textContent }); return { error: null }; },
       remove: async paths => { calls.push({ kind: 'remove', paths }); return { error: null }; } }) } };
     let n = 0;
     window.steps = HostEntrySteps.create({ container: document.getElementById('entryStepsSection'), lang: () => lang, canEdit: () => editable,
@@ -89,6 +89,18 @@ try {
     assert.equal(st.draft.length, 1); assert.equal(st.draft[0].media_type, 'video');
   });
 
+  await ok('captions: two full-width labelled fields under the step on a 390 px phone; the ready message asks for one', async () => {
+    const S = 'dddddddd-0000-4000-8000-000000000001';
+    const box = await page.evaluate(S => { const r = id => document.getElementById(id).getBoundingClientRect(); const card = document.querySelector(`[data-step="${S}"]`).getBoundingClientRect();
+      return { it: r('step-cap-it-' + S).width, en: r('step-cap-en-' + S).width, card: card.width,
+        labels: [...document.querySelectorAll(`label[for^="step-cap-"]`)].map(l => l.textContent) }; }, S);
+    assert.ok(box.it > box.card * 0.8 && box.en > box.card * 0.8, `caption fields use the card width (${box.it}/${box.card})`);
+    assert.deepEqual(box.labels, ['Didascalia (italiano)', 'Didascalia (inglese)']);
+    await page.evaluate(() => { lang = 'en'; steps.render(); });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('label[for^="step-cap-"]')].map(l => l.textContent)), ['Caption (Italian)', 'Caption (English)']);
+    await page.evaluate(() => { lang = 'it'; steps.render(); });
+  });
+
   await ok('save: the original goes to {step}-source.mp4 (no poster upload) and the row asks for {step}.mp4 with source_path', async () => {
     await page.evaluate(() => steps.save());
     const c = await page.evaluate(() => calls);
@@ -96,6 +108,7 @@ try {
     const ups = c.filter(x => x.kind === 'upload');
     assert.deepEqual(ups.map(u => [u.path, u.type]), [[`${P}/${S}-source.mp4`, 'video/mp4']], 'only the original, no poster');
     assert.equal(ups[0].size, files.hevc.length, 'the original bytes, untouched (the server converts)');
+    assert.match(ups[0].statusDuring, /Caricamento del video/, 'the host sees the upload is under way');
     const ins = c.find(x => x.kind === 'db' && x.op === 'insert').row;
     assert.equal(ins.media_path, `${P}/${S}.mp4`); assert.equal(ins.source_path, `${P}/${S}-source.mp4`); assert.equal(ins.poster_path, null); assert.equal(ins.media_type, 'video');
   });
@@ -123,6 +136,16 @@ try {
     assert.equal(await page.evaluate(() => calls.filter(c => c.kind === 'convert' || c.kind === 'sign').length), 0, 'a failed step is not converted again or signed');
   });
 
+  await ok('preview as guest works in view mode, inside the disabled property form (as in the console)', async () => {
+    await page.evaluate(() => { db[0].media_status = 'ready'; document.getElementById('propertyFormBody').disabled = true; return steps.load('11111111-1111-4111-8111-111111111111'); });
+    const pv = page.locator('[data-steps-preview]');
+    assert.equal(await pv.evaluate(e => e.tagName), 'A', 'not a <button>: a disabled fieldset would disable it');
+    await pv.click();
+    await page.locator('[data-preview-step] video').waitFor();
+    await page.locator('[data-preview-close]').click();
+    await page.evaluate(() => { document.getElementById('propertyFormBody').disabled = false; });
+  });
+
   await ok('admin view (cannot edit) never starts a conversion; editing mode keeps the badge in sync', async () => {
     await page.evaluate(() => { db[0].media_status = 'processing'; editable = false; calls.length = 0; return steps.load('11111111-1111-4111-8111-111111111111'); });
     await page.waitForTimeout(100);
@@ -130,6 +153,18 @@ try {
     await page.evaluate(() => { editable = true; convertAnswer = { status: 'failed' }; steps.begin(); });
     await page.evaluate(() => steps.load('11111111-1111-4111-8111-111111111111'));
     await page.waitForFunction(() => document.querySelector('[data-step-state="failed"]'));
+  });
+  await ok('the help button follows a language switch on every page («Aiuto» stayed in English mode)', async () => {
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await p2.setContent('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+    // As in the console: `hostLang` is a script variable (not on window); h() reads it.
+    await p2.addScriptTag({ content: "let hostLang = 'it'; function h(k) { return ({ obx_help_fab: hostLang === 'it' ? 'Aiuto' : 'Help', obx_help_open: hostLang === 'it' ? 'Apri assistenza' : 'Open help' })[k]; }" });
+    await p2.addScriptTag({ content: fs.readFileSync(new URL('../host-onboarding.js', import.meta.url), 'utf8') });
+    assert.equal(await p2.locator('.obx-support-fab-label').textContent(), 'Aiuto');
+    await p2.evaluate(() => { hostLang = 'en'; HostOnboarding.repaint(); });
+    assert.equal(await p2.locator('.obx-support-fab-label').textContent(), 'Help');
+    assert.equal(await p2.locator('.obx-support-fab').getAttribute('aria-label'), 'Open help');
+    await p2.close();
   });
   assert.deepEqual(errors, []);
 } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

@@ -49,6 +49,12 @@ try {for(const width of [390,1280])for(const lang of ['it','en']){
  await page.evaluate(()=>window.failSave=true);await navigate();await choose('save');await page.waitForFunction(()=>_propertySavePending===null);assert.equal(await visible('property'),true);assert.equal(await dirty(),true);assert.equal(await page.locator('#propType').inputValue(),'agriturismo');
  await page.evaluate(()=>{window.failSave=false;window.zeroRows=true;});await navigate();await choose('save');await page.waitForFunction(()=>_propertySavePending===null);assert.equal(await visible('property'),true);assert.equal(await dirty(),true);
  await page.evaluate(()=>{window.zeroRows=false;window.saveDelay=100;});await navigate();await choose('save');await page.waitForFunction(()=>document.getElementById('panel-settings').classList.contains('active'));assert.equal(await page.evaluate(()=>propertyData.property_type),'agriturismo');assert.equal(await dirty(),false);
+ // Round 79: while saving (a video upload takes seconds) the Save button says so, then gets its label back.
+ await page.evaluate(()=>{window.saveDelay=400;});await openEdit();await page.locator('#propName').fill('Fictional farmhouse');
+ {const pending=page.evaluate(()=>savePropertyEdit());await page.waitForFunction(()=>/⏳ (Saving|Salvataggio)…/.test(document.getElementById('propertySaveBtn').textContent));
+  assert.equal(await page.evaluate(()=>document.getElementById('propertySaveBtn').getAttribute('aria-busy')),'true');await pending;
+  assert.equal(await page.evaluate(()=>document.getElementById('propertySaveBtn').textContent),await page.evaluate(()=>h('btn_save_property')),'label restored');
+  assert.equal(await page.evaluate(()=>document.getElementById('propertySaveBtn').hasAttribute('aria-busy')),false);await page.evaluate(()=>{window.saveDelay=0;});}
  // Discard restores text + original framing, without writing.
  await openEdit();await page.locator('#propName').fill('Discard me');const count=await page.evaluate(()=>writes.length);await navigate();await choose('discard');assert.equal(await visible('settings'),true);assert.equal(await page.locator('#propName').inputValue(),'Fictional farmhouse');assert.equal(await page.evaluate(()=>writes.length),count);
  // Property switch cannot lose unsaved bilingual changes.

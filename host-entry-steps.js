@@ -146,6 +146,7 @@
       return r.status === 409 ? { status: 'processing', busy: true } : r.ok ? body : { status: 'processing', error: r.status };
     });
     const converting = new Set();
+    let uploading = false;
     let saved = [], draft = [], editing = false, busy = 0, baseline = '[]', loadedFor = null, generation = 0, status = { msg: '', bad: false };
     const it = () => lang() === 'it';
     const t = (a, b) => (it() ? a : b);
@@ -228,6 +229,7 @@
     async function addFiles(fileList, roomId) {
       if (!editing || !canEdit()) return;
       const files = [...(fileList || [])];
+      let added = null;
       for (const file of files) {
         if (countIn(roomId) >= (roomId ? MAX_ROOM : MAX_SHARED)) {
           setStatus(roomId ? L('Massimo 5 passaggi per camera.', 'Up to 5 steps per room.') : L('Massimo 10 passaggi per tutti gli ospiti.', 'Up to 10 steps for all guests.'), true); break;
@@ -256,8 +258,10 @@
           const preview = step.media_type === 'photo' ? step.file : step.poster;
           if (preview) { step._url = URL.createObjectURL(preview); objectUrls.add(step._url); }
           if (step.media_type === 'video') { step._video = URL.createObjectURL(step.file); objectUrls.add(step._video); }
-          draft.push(step); renumber(); setStatus(L('Passaggio pronto — premi Salva Dettagli Proprietà.', 'Step ready — press Save Property Details.'));
+          draft.push(step); renumber(); setStatus(L('Passaggio pronto: aggiungi una didascalia, poi premi Salva Dettagli Proprietà.', 'Step ready: add a caption, then press Save Property Details.'));
+          added = step.id;
         } finally { busy--; render(); }
+        if (added) { const card = container && container.querySelector(`[data-step="${added}"]`); if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center', behavior: 'smooth' }); added = null; }
       }
     }
     function move(id, delta) {
@@ -312,7 +316,9 @@
           const video = s.media_type === 'video';
           const media = video ? `${pid}/${s.id}-source.${s.ext}` : `${pid}/${s.id}.${s.ext}`, poster = null;
           const contentType = s.media_type === 'photo' ? 'image/jpeg' : (s.ext === 'mov' ? 'video/quicktime' : 'video/mp4');
-          const up = await sb.storage.from(BUCKET).upload(media, s.file, { contentType, upsert: false });
+          if (video) { uploading = true; render(); }
+          let up;
+          try { up = await sb.storage.from(BUCKET).upload(media, s.file, { contentType, upsert: false }); } finally { if (video) { uploading = false; render(); } }
           if (up.error) throw new Error(t('Caricamento non riuscito: ', 'Upload failed: ') + up.error.message);
           const uploaded = [media];
           try {
@@ -338,14 +344,16 @@
       return e;
     };
     function stepCard(s, n, groupLen) {
-      const card = elx('div', { class: 'entry-step', 'data-step': s.id, style: 'display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:10px;margin-top:8px;background:var(--white);' });
+      const card = elx('div', { class: 'entry-step', 'data-step': s.id, style: 'display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:10px;margin-top:8px;background:var(--white);' });
       card.append(elx('div', { style: 'font-weight:700;min-width:22px;' }, String(n)));
       const media = elx('div', { style: 'flex:0 0 96px;height:72px;border-radius:8px;overflow:hidden;background:var(--cream-2,#eef2f7);display:flex;align-items:center;justify-content:center;position:relative;' });
       if (s._url) media.append(elx('img', { src: s._url, alt: '', style: 'width:100%;height:100%;object-fit:cover;' }));
       else media.append(elx('span', { style: 'font-size:0.7rem;color:var(--ink-soft);' }, s.media_type === 'video' ? '🎬' : '📷'));
       if (s.media_type === 'video') media.append(elx('span', { style: 'position:absolute;right:4px;bottom:2px;color:#fff;text-shadow:0 0 3px #000;font-size:0.8rem;' }, '▶'));
       card.append(media);
-      const body = elx('div', { style: 'flex:1;min-width:0;' });
+      // Edit mode: captions on their own full-width row under the photo, with
+      // labels (on a phone they were ~100 px wide and easy to miss, 1 Dec 2026).
+      const body = elx('div', { 'data-step-body': true, style: editing ? 'flex:1 1 100%;order:4;min-width:0;' : 'flex:1;min-width:0;' });
       if (s.media_status === 'processing') body.append(elx('div', { 'data-step-state': 'processing', style: 'font-size:0.78rem;color:var(--ink-soft);margin-bottom:4px;' }, t('⏳ Video in preparazione (fino a un minuto). Gli ospiti lo vedranno appena pronto.', '⏳ Preparing the video (up to a minute). Guests will see it when it is ready.')));
       if (s.media_status === 'failed') body.append(elx('div', { 'data-step-state': 'failed', style: 'font-size:0.78rem;color:#b03939;margin-bottom:4px;' }, t('⚠️ Video non convertito: gli ospiti non lo vedono. Elimina questo passaggio e aggiungi di nuovo il video, oppure scegline un altro.', '⚠️ The video could not be converted, so guests do not see it. Delete this step and add the video again, or choose another one.')));
       const capIt = elx('input', { type: 'text', maxlength: String(MAX_CAPTION), 'data-caption': 'it', 'data-i18n-skip': true, translate: 'no', placeholder: 'IT — es. Il cancello verde: spingi forte', 'aria-label': t('Didascalia in italiano', 'Italian caption'), class: 'form-input', style: 'width:100%;margin-bottom:4px;' });
@@ -356,7 +364,9 @@
       } else {
         capIt.addEventListener('input', () => setCaption(s.id, 'it', capIt.value));
         capEn.addEventListener('input', () => setCaption(s.id, 'en', capEn.value));
-        body.append(capIt, capEn);
+        const lab = (forId, text) => elx('label', { for: forId, style: 'display:block;font-size:0.78rem;font-weight:600;margin:4px 0 2px;' }, text);
+        capIt.id = 'step-cap-it-' + s.id; capEn.id = 'step-cap-en-' + s.id;
+        body.append(lab(capIt.id, t('Didascalia (italiano)', 'Caption (Italian)')), capIt, lab(capEn.id, t('Didascalia (inglese)', 'Caption (English)')), capEn);
         const list = (rooms() || []).filter(r => !r.deleted_at);
         if (list.length) {
           const sel = elx('select', { 'data-step-room': true, class: 'form-select', 'aria-label': t('Per', 'For'), style: 'margin-top:4px;max-width:100%;' });
@@ -369,7 +379,7 @@
       }
       card.append(body);
       if (editing) {
-        const tools = elx('div', { style: 'display:flex;flex-direction:column;gap:4px;' });
+        const tools = elx('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-left:auto;order:3;' });
         const btn = (label, aria, fn, dis) => { const b = elx('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-label': aria, disabled: !!dis, style: 'min-width:44px;min-height:36px;padding:2px 8px;' }, label); b.addEventListener('click', fn); return b; };
         tools.append(btn('↑', t('Sposta su', 'Move up'), () => move(s.id, -1), n === 1), btn('↓', t('Sposta giù', 'Move down'), () => move(s.id, 1), n === groupLen), btn('🗑', t('Elimina passaggio', 'Delete step'), () => remove(s.id)));
         card.append(tools);
@@ -378,6 +388,10 @@
     }
     function render() {
       if (!container) return;
+      // Keep the section's height while it is rebuilt, so the page does not
+      // shrink and jump (seen after picking a video on Android, 1 Dec 2026).
+      const keep = container.offsetHeight;
+      if (keep) container.style.minHeight = keep + 'px';
       container.textContent = '';
       const head = elx('div', { class: 'form-label', style: 'margin-top:14px;' }, t('Passaggi con foto', 'Steps with photos'));
       container.append(head);
@@ -410,14 +424,18 @@
         if (roomsList.length) container.append(elx('div', { class: 'form-hint', style: 'margin-top:4px;' }, t('Nuovi passaggi: per tutti gli ospiti. Scegli «Per: Camera…» sul passaggio per mostrarlo solo a quella camera (massimo 5 per camera).', 'New steps are for all guests. Choose «For: Room…» on a step to show it only to that room (up to 5 per room).')));
       }
       if (list.length) {
-        const pv = elx('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'data-steps-preview': true, style: 'margin-top:10px;min-height:44px;' }, t('👁 Anteprima come ospite', '👁 Preview as guest'));
-        pv.addEventListener('click', () => preview());
+        // A link styled as a button: the property form is a <fieldset> disabled in
+        // view mode, which would disable a <button> (preview must work in both modes).
+        const pv = elx('a', { href: '#', role: 'button', class: 'btn btn-secondary btn-sm', 'data-steps-preview': true, style: 'margin-top:10px;min-height:44px;display:inline-flex;align-items:center;text-decoration:none;' }, t('👁 Anteprima come ospite', '👁 Preview as guest'));
+        pv.addEventListener('click', e => { e.preventDefault(); preview(); });
+        pv.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); preview(); } });
         container.append(pv);
       }
       container.append(elx('div', { class: 'form-hint', 'data-steps-privacy': true, style: 'margin-top:8px;' }, t('Non fotografare il codice: i codici cambiano. Evita persone e targhe.', 'Do not photograph the code itself — codes change. Avoid people and car plates.')));
       container.append(elx('div', { 'data-steps-status': true, role: 'status', style: 'font-size:0.78rem;margin-top:6px;' }));
-      if (busy) { const el = container.querySelector('[data-steps-status]'); el.textContent = t('Elaborazione…', 'Processing…'); el.style.color = 'var(--ink-soft)'; }
+      if (busy) { const el = container.querySelector('[data-steps-status]'); el.textContent = uploading ? t('⏳ Caricamento del video… Con i dati mobili può volerci un minuto.', '⏳ Uploading the video… On mobile data this can take a minute.') : t('Elaborazione…', 'Processing…'); el.style.color = 'var(--ink-soft)'; }
       else paintStatus();
+      container.style.minHeight = '';
     }
     // Preview: the guest's numbered list (shared first, then each room).
     function preview(roomId) {

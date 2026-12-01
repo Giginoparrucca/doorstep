@@ -2562,13 +2562,13 @@ observePageToolbarHeader();
 <!-- Round 61 Phase 1 — CIN parser + B+D service detection cascade. -->
 <script src="/lib/tax-date-rates.js?v=62.2"></script>
 <script src="/lib/cin.js?v=61.1"></script>
-<script src="/host-onboarding.js"></script>
+<script src="/host-onboarding.js?v=79"></script>
 <script src="/host-share.js?v=59.1"></script>
 <script src="/host-ireservation.js?v=63.2"></script>
 <script src="/lib/cover-layout.js?v=57.1"></script>
 <script src="/host-unsaved-changes.js?v=59.1"></script>
 <script src="/host-property-editor.js?v=59.1"></script>
-<script src="/host-entry-steps.js?v=3"></script>
+<script src="/host-entry-steps.js?v=4"></script>
 <script src="/lib/regional-exports.js?v=79"></script>
 <script src="/host-regional-exports.js?v=79"></script>
 <script>
@@ -10075,6 +10075,9 @@ async function savePropertyEdit() {
   const buttons = ['propertySaveBtn','propertyCancelBtn'];
   document.getElementById('propertyFormBody').disabled = true;
   buttons.forEach(id => {document.getElementById(id).disabled = true;});
+  // Round 79: a video upload takes seconds; show that saving is under way.
+  const saveBtn = document.getElementById('propertySaveBtn');
+  if (saveBtn) { saveBtn.textContent = hostLang === 'it' ? '⏳ Salvataggio…' : '⏳ Saving…'; saveBtn.setAttribute('aria-busy', 'true'); }
   _propertySavePending = (async () => {
     try {
       const ok = await saveProperty();
@@ -10091,6 +10094,7 @@ async function savePropertyEdit() {
       return false;
     } finally {
       buttons.forEach(id => {document.getElementById(id).disabled = false;});
+      if (saveBtn) { saveBtn.textContent = h('btn_save_property'); saveBtn.removeAttribute('aria-busy'); }
       if (propertyEditMode) _setPropertyEditControls(true);
       _propertySavePending = null;
     }

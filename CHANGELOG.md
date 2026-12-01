@@ -22,7 +22,17 @@ Newest entries at the top of each section.
 - **Gate:** local `npm run test:all` **PASS 178 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` green.
 - **Production:** the first migration attempt timed out waiting for Daniele's Supabase approval (nothing applied); on his «Retry» it applied. Verified: 3 columns, 2 triggers, the status trigger is not SECURITY DEFINER and not callable, 2 storage policies with `-source`, 0 steps; schema-drift lookup **51/51** including `round79_entry_video_conversion`.
 - **Shipped:** PR #368 merged as `98dde98`. Production `host-entry-steps.js`, `host-console.html`, `host-guides.js` identical to main; `npm run test:live` with `CONVERT_SMOKE_ORIGIN` **PASS 5 / FAIL 0 / SKIP 5** (iReservation probe off, two service-key probes, rate-limit probe, schema drift — service key; the drift check was done through the Supabase connection instead).
-- **Next — needs Daniele:** add the same Samsung HEVC video on his phone (reload the console first), save, wait for «Preparing the video», then open a test booking's guest link after check-in and play it.
+- **Real-phone check 1 (Daniele, Samsung, 1 Dec 15:40):** the conversion worked in production (1.6 MB H.264 + poster at 07:39 UTC, original removed; the step was then deleted by the host at 07:42). Found: (1) the video did not play; (2) «Preview as guest» only in edit mode; (3) the page jumped to the bottom after picking the video; (4) Save gave no feedback for several seconds; (5) no visible caption field; plus (6) «Aiuto» stayed Italian in English mode.
+- **Fixes — PR #369 (`b2cb581`):**
+  - (1) the enforced CSP had no `media-src`, so videos fell back to `default-src 'self'` and signed Supabase links were blocked (posters are images and loaded). Added `media-src 'self' blob: https://*.supabase.co`. This also affected Round 78 guest videos. `round74-csp-enforced-browser` now loads a storage video (allowed) and a foreign one (blocked); verified to fail with the old policy.
+  - (2) the property form is a `<fieldset>` disabled in view mode, which disabled the preview `<button>`: now a link styled as a button.
+  - (3) the section keeps its height while rebuilt; the new step scrolls into view.
+  - (4) Save shows «⏳ Saving…» (`aria-busy`), the steps section «Uploading the video…».
+  - (5) captions: two full-width labelled fields under each step (were ~100 px, unlabeled, on a phone); the ready message asks for a caption.
+  - (6) the help button is relabelled on every language switch.
+  - Tests: `round79-host-video-browser` 9 checks, `property-edit-browser` Save busy state, `round74-csp-enforced-browser`, `onboarding-ui`. Local `npm run test:all` **PASS 178 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI green.
+  - Production: `host-entry-steps.js` (`?v=4`), `host-console.html`, `host-onboarding.js` identical to main; live CSP header carries `media-src 'self' blob: https://*.supabase.co`; `npm run test:live` with the exact header match **PASS 5 / FAIL 0 / SKIP 5**.
+- **Next — needs Daniele:** repeat the phone check (reload the console first): add the video, add a caption, save, wait for «Preparing the video», preview as guest in view mode and play; then a test booking's guest link after check-in.
 
 ### Check-in steps: video error in the host's language, with advice for the phone in hand (Claude, 1 December 2026)
 

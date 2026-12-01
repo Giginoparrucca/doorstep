@@ -7,6 +7,10 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 80 — AI model resilience: one setting, a backup model, a daily check (Claude, from 1 December 2026)
+
+**Confirmed by Daniele on 1 December 2026** («Alerts on email. … Only then you can start round 80», conditions met the same day). Specification: `PLAN_round80_ai_model_resilience.md`. The phase table is in **Current round — in-flight**.
+
 ### Hotfix — retired AI model broke the document scan, chat and tax reader (Claude, 1 December 2026)
 
 **Reported by Daniele** (screenshot, guest check-in): «model: claude-sonnet-4-5 was not found. It was retired on 2026-11-30». The same model ran the guest document scan, the guest chat assistant and the host tax-rule reader, so all three failed from 30 Nov; guests could still check in by typing their details.
@@ -14,6 +18,7 @@ Newest entries at the top of each section.
 - **Fix — PR #370 (`a6f3750`):** `api/scan-document.js`, `api/chat.js`, `api/parse-tax-delibera.js` → `claude-sonnet-5-5` (current Sonnet, same tier). `thinking: { type: 'between_tools' }` (the current Sonnet thinks by default; this is its thinking-off setting, so replies stay as quick as before and `max_tokens` is not spent on reasoning); scan `max_tokens` 1024 → 2048; tax reader reads the reply by block type (a thinking block may come first); chat web search `web_search_20250305` → `web_search_20260209` (the retry-without-search on a 400 stays). No sampling parameters, prefill or forced tool choice were sent.
 - **Tests:** new `claude-models.test.mjs` (only current models in `api/`, no retired model in code, thinking off, text read by type, current web search tool); `scan-document` asserts the new model and settings. CI `regression` green (full suite); merged on CI because of the outage; local `npm run test:all` then finished **PASS 179 / FAIL 1 / SKIP 0** (named container-only `share-browser`). Deployment `dpl_CgqZCPnZKfwdMBPCeWcsZuNiYV9r` READY on app.welcomebnb.it; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. The live AI calls themselves need a guest/host session: **Daniele re-tests the scan on his phone.**
 - **Next — Round 80 (proposed, start deferred by Daniele):** one model setting, an automatic backup model, a daily model check with **email** alerts and retirement-date warnings. Daniele: start only after this fix and the Round 79 video test are confirmed.
+- **Confirmed by Daniele (1 Dec):** «All good. No error and video ok» — scan and chat work again on the new model.
 
 ### Round 79 — Check-in videos converted on the server (Claude, from 1 December 2026)
 
@@ -40,7 +45,7 @@ Newest entries at the top of each section.
   - (6) the help button is relabelled on every language switch.
   - Tests: `round79-host-video-browser` 9 checks, `property-edit-browser` Save busy state, `round74-csp-enforced-browser`, `onboarding-ui`. Local `npm run test:all` **PASS 178 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI green.
   - Production: `host-entry-steps.js` (`?v=4`), `host-console.html`, `host-onboarding.js` identical to main; live CSP header carries `media-src 'self' blob: https://*.supabase.co`; `npm run test:live` with the exact header match **PASS 5 / FAIL 0 / SKIP 5**.
-- **Next — needs Daniele:** repeat the phone check (reload the console first): add the video, add a caption, save, wait for «Preparing the video», preview as guest in view mode and play; then a test booking's guest link after check-in.
+- **Real-phone check 2 (Daniele, 1 Dec):** the video uploads, converts and plays; after the model hotfix (PR #370) the guest check-in scan works with no error. **Round 79 closed.**
 
 ### Check-in steps: video error in the host's language, with advice for the phone in hand (Claude, 1 December 2026)
 
@@ -1813,6 +1818,18 @@ Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate r
 
 ### Current round — in-flight
 
+**Round 80 — AI model resilience: one setting, a backup model, a daily check**
+
+Daniele confirmed on 1 December 2026 (alerts by email). Specification: `PLAN_round80_ai_model_resilience.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — One setting and the backup | in-progress — Claude Opus 5.5 | `lib/ai-models.mjs`, one helper for scan/chat/tax reader, events table, backup email; production migration verified. |
+| 2 — Daily check and warnings | pending | Daily cron check, retirement dates, 60-day warning, 90-day purge. |
+| 3 — Tests and close | pending | Full suite, CI, live checks, a test alert email to Daniele. |
+
+### Previous round — Round 79 (closed, 1 December 2026)
+
 **Round 79 — Check-in videos converted on the server**
 
 Daniele confirmed on 1 December 2026 after the plain-language recap. Specification: `PLAN_round79_video_conversion.md`.
@@ -1822,7 +1839,7 @@ Daniele confirmed on 1 December 2026 after the plain-language recap. Specificati
 | 1 — Server conversion | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | Migration `round79_entry_video_conversion` applied and verified (schema-drift lookup 51/51); `api/entry-media-convert.js` with ffmpeg-static 5.3.0; ffmpeg runs on Vercel (health check). |
 | 2 — Host editor | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | Length from the file (HEVC accepted), original upload, «Preparing»/«Not converted» IT/EN, start + resume; no camera-setting advice. |
 | 3 — Guest app and chat | shipped — PR #368 (`98dde98`) — Claude Opus 5.5 | `/api/guest` and chat read `media_status=eq.ready` only. |
-| 4 — Tests and close | **partial** — PR #368 — Claude Opus 5.5: full suite, CI, live smoke, host guide IT/EN. **Real-phone check pending — needs Daniele** (same Samsung HEVC video). | Full suite, CI, live smoke, guide, real device. |
+| 4 — Tests and close | shipped — PR #368 + PR #369 (`b2cb581`) — Claude Opus 5.5: full suite, CI, live smoke, host guide IT/EN; phone-check fixes; **real-phone check passed (Daniele, 1 Dec: «All good. No error and video ok»)**. | Full suite, CI, live smoke, guide, real device. |
 
 ### Previous round — Round 78 (open: real-device checks, 1 December 2026)
 

@@ -25,7 +25,7 @@ Newest entries at the top of each section.
 - **Shipped:** PR #366 merged as `bfde0fe`. Production `app-bootstrap.js`, `index.html` and `host-console.html` are identical to main; `/demo-launch.html` now answers 404. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 5**: iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key). (The demo-origin skip is gone.)
 - **Infrastructure — needs Daniele:**
   - **Demo website** (Vercel project `welcomebnb-demo`): Vercel allows deleting a project only from its dashboard, confirmed by the owner. Settings → General → Delete Project.
-  - **Demo database** (Supabase «WelcomeBnB Demo»): the pause was refused: «Projects on a paid plan cannot be paused». The database is still running and still billed. Choices: delete it (it holds only fictional data), or keep it running. Nothing was deleted.
+  - **Demo database** (Supabase «WelcomeBnB Demo»): the pause was refused: «Projects on a paid plan cannot be paused». The database is still running and still billed. **Daniele chose to delete it (1 Dec).** My tools can pause or restore a Supabase project but cannot delete one, so the deletion is his, in the dashboard: «WelcomeBnB Demo» → Project Settings → General → Delete project. Never the production project «WelcomeBnB».
   - **DNS:** if `demo.welcomebnb.it` has a record at the domain provider, remove it.
 
 ### Round 78 — Photos and videos in the check-in instructions (Claude, from 30 November 2026)

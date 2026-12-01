@@ -31,7 +31,7 @@ let runs = 0;
 try {
   for (const lang of ['it', 'en']) for (const width of [390, 1440]) for (const flow of flows) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, locale: lang === 'it' ? 'it-IT' : 'en-GB' });
-    const page = await context.newPage(); const reports = [];
+    const page = await context.newPage(); const reports = [], mediaRequests = [];
     await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', e => window.__violations.push(e.effectiveDirective + ' ' + e.blockedURI)); });
     await page.route('**/*', async route => {
       const req = route.request(), u = new URL(req.url());
@@ -40,6 +40,7 @@ try {
       if (u.hostname === 'fonts.gstatic.com') return route.fulfill({ status: 204 });
       if (u.hostname === 'cdn.jsdelivr.net' && u.pathname.includes('qrcode-generator')) return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(require.resolve('qrcode-generator')) });
       if (u.hostname === 'cdn.jsdelivr.net' && u.pathname.includes('jszip')) return route.fulfill({ contentType: 'text/javascript', body: 'window.JSZip=function(){};' });
+      if (u.hostname.endsWith('.supabase.co') && u.pathname.startsWith('/storage/')) { mediaRequests.push(u.href); return route.fulfill({ status: 200, contentType: 'video/mp4', body: Buffer.alloc(0) }); }
       if (u.hostname.endsWith('.supabase.co')) return route.fulfill({ status: 200, contentType: 'application/json', body: u.pathname.includes('/auth/') ? '{}' : '[]' });
       if (u.origin === 'https://app.welcomebnb.it') {
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -71,6 +72,20 @@ try {
       assert.ok(after.some(x => /^script-src(-elem)? https:\/\/evil\.invalid/.test(x)), flow.name + ': foreign script blocked');
       assert.equal(fetched, 'blocked'); assert.ok(after.some(x => /^connect-src https:\/\/evil\.invalid/.test(x)), flow.name + ': foreign connection blocked');
       assert.equal(await page.evaluate(() => window.__evil), false);
+      // Round 79: check-in videos (signed links of the private Supabase bucket) may
+      // load — they fell back to default-src and were blocked before media-src —
+      // while a video from any other origin is still blocked.
+      const media = await page.evaluate(async () => {
+        const load = src => new Promise(res => { const v = document.createElement('video'); v.preload = 'auto'; v.muted = true;
+          const done = r => { v.remove(); res(r); }; v.onloadedmetadata = () => done('loaded'); v.onerror = () => done('error'); setTimeout(() => done('timeout'), 1500);
+          v.src = src; document.body.appendChild(v); });
+        return { ours: await load('https://fictional.supabase.co/storage/v1/object/sign/entry-media/p/s.mp4?token=fictional'), evil: await load('https://evil.invalid/v.mp4') };
+      });
+      await page.waitForTimeout(150);
+      const mv = await page.evaluate(() => window.__violations);
+      assert.ok(!mv.some(x => /^media-src https:\/\/fictional\.supabase\.co/.test(x)), flow.name + ': a signed storage video is allowed (got ' + media.ours + ')');
+      assert.ok(mediaRequests.some(u => u.startsWith('https://fictional.supabase.co/storage/v1/object/sign/entry-media/')), flow.name + ': the storage video was requested');
+      assert.ok(mv.some(x => /^media-src https:\/\/evil\.invalid/.test(x)), flow.name + ': a foreign video is blocked');
       // The Vercel Toolbar (owner-only) is deliberately not allowed.
       await page.evaluate(() => { const s = document.createElement('script'); s.src = 'https://vercel.live/_next-live/feedback/feedback.js'; document.head.appendChild(s); });
       await page.waitForTimeout(150);

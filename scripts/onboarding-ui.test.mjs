@@ -16,7 +16,7 @@ const adminHtml = read('/admin.html');
 
 // 1. host-console loads both modules
 assert.match(hostConsole, /<script src="\/lib\/onboarding-readiness\.js"><\/script>/, 'host-console loads readiness module');
-assert.match(hostConsole, /<script src="\/host-onboarding\.js"><\/script>/, 'host-console loads onboarding UI module');
+assert.match(hostConsole, /<script src="\/host-onboarding\.js(\?v=\d+)?"><\/script>/, 'host-console loads onboarding UI module');
 console.log('PASS host-console loads /lib/onboarding-readiness.js and /host-onboarding.js');
 
 // 2. renderDashboard calls renderChecklist

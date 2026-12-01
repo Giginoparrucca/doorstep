@@ -115,7 +115,7 @@ try {
       await page.evaluate(P => steps.afterSave(P), P);
     });
 
-    await ok('videos: MP4/MOV only, 50 MB, 60 s, unreadable video explained for the phone in hand, in the current language', async () => {
+    await ok('videos: MP4/MOV only, 50 MB, 60 s, unreadable video explained in the current language, never asking for camera settings', async () => {
       await page.evaluate(() => steps.begin());
       const tryAdd = f => page.evaluate(async f => { await steps.addFiles([new File([new Uint8Array(4)], f.name, { type: f.type })].map(x => f.size ? Object.defineProperty(x, 'size', { value: f.size }) : x), null); return document.querySelector('[data-steps-status]').textContent; }, f);
       assert.match(await tryAdd({ name: 'clip.webm', type: 'video/webm' }), /Formato non supportato/);
@@ -125,15 +125,14 @@ try {
       // The message follows a later language switch (the console starts in IT, then applies the host's language).
       assert.match(await page.evaluate(() => { lang = 'en'; steps.render(); return document.querySelector('[data-steps-status]').textContent; }), /^This phone or browser cannot open this video\..*\(code: decode\)$/);
       await page.evaluate(() => { lang = 'it'; steps.render(); });
-      // Advice for the phone in hand: iPhone format setting only on iPhone; Android gets gallery/HEVC advice.
+      // Round 79: the server converts any phone format, so no camera-setting advice for anyone.
       const advice = await page.evaluate(() => ({
         ios: HostEntrySteps.unreadableVideo('decode', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'),
         android: HostEntrySteps.unreadableVideo('timeout', 'Mozilla/5.0 (Linux; Android 15; SM-S921B) Chrome/131'),
         other: HostEntrySteps.unreadableVideo('weird', 'Mozilla/5.0 (X11; Linux x86_64)') }));
-      assert.match(advice.ios.en, /On iPhone: Settings → Camera → Formats/); assert.match(advice.ios.it, /Più compatibile/);
-      assert.doesNotMatch(advice.android.en, /iPhone/); assert.match(advice.android.en, /did not load in time.*High efficiency video.*\(code: timeout\)/);
-      assert.doesNotMatch(advice.android.it, /iPhone/); assert.match(advice.android.it, /Scegli dalla galleria/);
-      assert.doesNotMatch(advice.other.en, /iPhone|Android/); assert.match(advice.other.en, /\(code: decode\)$/, 'unknown reasons are reported as decode');
+      for (const m of [advice.ios, advice.android, advice.other]) for (const lg of ['it', 'en']) assert.doesNotMatch(m[lg], /Impostazioni|Settings|HEVC|alta efficienza|High efficiency|Più compatibile|Most Compatible/, 'never asks to change camera settings');
+      assert.match(advice.android.en, /did not load in time.*Choose another video recorded with the phone camera.*\(code: timeout\)/); assert.match(advice.ios.it, /Scegli un altro video/);
+      assert.match(advice.other.en, /\(code: decode\)$/, 'unknown reasons are reported as decode');
       assert.match(await tryAdd({ name: 'ok.mov', type: 'video/quicktime' }), /Passaggio pronto/);
       const s = (await state()).draft.find(x => x.media_type === 'video' && x.isNew);
       assert.ok(s, 'a 12 s MOV is accepted');

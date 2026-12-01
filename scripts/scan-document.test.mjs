@@ -150,7 +150,9 @@ const sampleB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z
   const call = calls.find(c => c.url.includes('api.anthropic.com'));
   assert.ok(call, 'Anthropic was invoked');
   const payload = JSON.parse(call.body);
-  assert.equal(payload.model, 'claude-sonnet-4-5');
+  assert.equal(payload.model, 'claude-sonnet-5-5', 'current Sonnet (claude-sonnet-4-5 retired 30 Nov 2026)');
+  assert.deepEqual(payload.thinking, { type: 'between_tools' }, 'thinking off: a scan stays quick');
+  assert.ok(payload.max_tokens >= 2048);
   assert.equal(payload.messages[0].content[0].type, 'image');
   assert.equal(payload.messages[0].content[0].source.data, sampleB64,
     'image_base64 flows unchanged to Anthropic (and nowhere else)');

@@ -6,15 +6,10 @@ assert.deepEqual(prod.crons, [
   { path: '/api/ical-sync', schedule: '0 4 * * *' },
   { path: '/api/send-arrival-reminders', schedule: '5 * * * *' }, // hourly (Vercel Pro): each property at its reminder_hour
 ]);
-const demo = deploymentConfig({ APP_ENV: 'demo' });
-assert.deepEqual(demo.crons, []);
-const { crons: p, ...productionSettings } = prod;
-const { crons: d, ...demoSettings } = demo;
-assert.deepEqual(demoSettings, productionSettings);
+// The demo environment was retired on 1 Dec 2026: production is the only mode.
+assert.deepEqual(deploymentConfig({ APP_ENV: 'production' }), prod);
 assert.throws(() => deploymentConfig({ APP_ENV: 'typo' }));
-assert.throws(() => deploymentConfig({ VERCEL_PROJECT_NAME: 'welcomebnb-demo' }));
-assert.throws(() => deploymentConfig({ VERCEL_PROJECT_PRODUCTION_URL: 'demo.welcomebnb.it' }));
-assert.equal(deploymentConfig({ APP_ENV: 'demo', VERCEL_PROJECT_NAME: 'welcomebnb-demo' }).crons.length, 0);
+assert.throws(() => deploymentConfig({ APP_ENV: 'demo' }));
 // vercel.mjs: Vercel reads static keys without running code. They must be
 // literals in the exported object (no spread, no computed object), and the
 // exported config must equal the computed one.
@@ -30,4 +25,4 @@ assert.equal(deploymentConfig({ APP_ENV: 'demo', VERCEL_PROJECT_NAME: 'welcomebn
   const { config } = await import('../vercel.mjs');
   assert.deepEqual(config, deploymentConfig(process.env), 'vercel.mjs exports exactly the computed configuration');
 }
-console.log('PASS deployment configuration: no demo schedules; production settings preserved; invalid modes fail closed; vercel.mjs static keys are literals and the export equals the computed config.');
+console.log('PASS deployment configuration: production schedules and settings; invalid modes (demo included) fail closed; vercel.mjs static keys are literals and the export equals the computed config.');

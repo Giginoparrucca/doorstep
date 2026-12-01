@@ -17,7 +17,7 @@ const it = W.supportWhatsappHtml('it'), en = W.supportWhatsappHtml('en');
 assert.match(it, /href="https:\/\/wa\.me\/393509398782\?text=/); assert.match(it, /Scrivici su WhatsApp/); assert.match(it, /\+39 350 939 8782/);
 assert.match(en, /Chat on WhatsApp/); assert.match(en, /Need help\?/);
 assert.match(W.supportWhatsappText('it'), /^Hai bisogno di aiuto\? WhatsApp: \+39 350 939 8782 — https:\/\/wa\.me\/393509398782/);
-// No number (demo/local): nothing at all.
+// No number (local): nothing at all.
 assert.equal(W.supportWhatsappHtml('it', null), ''); assert.equal(W.supportWhatsappText('en', ''), '');
 
 // Every host email template uses the shared block.
@@ -43,6 +43,6 @@ assert.match(e.html, /wa\.me\/393509398782/); assert.match(e.html, /\+39 350 939
 const { readEnvironment } = await import('../lib/environment.mjs');
 assert.equal(readEnvironment({ SUPPORT_WHATSAPP_E164: '+39 350 939 8782' }).support.whatsapp, '+393509398782');
 assert.equal(readEnvironment({}).support.whatsapp, '+393509398782', 'production default');
-// Demo never gets the production number: scripts/environment.test.mjs (real demo fixture).
+// Production default and override: scripts/environment.test.mjs.
 
 console.log('PASS support WhatsApp: +39 350 939 8782 with a wa.me chat button (IT/EN prefilled) in the arrivals digest, filing reminder, chat/test/Alloggiati alerts (HTML + plain), terms code and receipt, invite (IT/EN + plain) and onboarding nudges; nothing added without a configured number; console widget reads the same setting');

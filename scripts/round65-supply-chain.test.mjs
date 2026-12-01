@@ -8,7 +8,7 @@ for(const kind of ['dependencies','devDependencies']){
 for(const [name,entry]of Object.entries(lock.packages))if(name){assert.match(entry.integrity,/^sha512-/);assert.match(entry.resolved,/^https:\/\/registry\.npmjs\.org\//);}
 const version=pkg.devDependencies['@supabase/supabase-js'],url='/vendor/supabase-'+version+'.js';
 const bytes=fs.readFileSync(new URL('..'+url,import.meta.url));const sri='sha384-'+createHash('sha384').update(bytes).digest('base64');
-for(const name of ['index.html','host-console.html','admin.html','demo-launch.html']){
+for(const name of ['index.html','host-console.html','admin.html']){
  const html=read(name),tags=[...html.matchAll(/<script\b[^>]*>/g)].map(x=>x[0]).filter(x=>x.includes('supabase'));
  assert.equal(tags.length,1,name);assert.ok(tags[0].includes('src="'+url+'"'));assert.ok(tags[0].includes('integrity="'+sri+'"'));assert.ok(tags[0].includes('crossorigin="anonymous"'));
  assert.ok(!html.includes('supabase-js@'),name+' cannot load a floating CDN SDK');

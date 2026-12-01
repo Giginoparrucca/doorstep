@@ -112,18 +112,13 @@ complete independent work and prepare the smallest concrete remaining action;
 explain the observed blocker and record it in CHANGELOG. Do not invent approval
 or schedule background work without an active agent/verified automation.
 
-## Round 50
+## Round 50 (retired)
 
-Specification: `PLAN_round50_demo_onboarding.md` (English).
-Presenter script: `docs/DEMO_ONBOARDING_IT.md` and its generated PDF (Italian).
-Phases 0/0a are documentation; phases 1-6 implement and verify the demo.
-
-Update fixtures, script/PDF and affected guides when the demonstrated behavior
-changes. Use an isolated demo database with fictional data. Enforce external
-integration restrictions and reset authorization server-side. Never copy real
-PII, documents, Vault or credentials into demo, and never weaken production
-controls to enable simulations/reset. Every phase must pass its documented tests
-before the next starts.
+The demo environment was retired on 1 December 2026 at Daniele's request: the
+demo code, the `welcomebnb-demo` website and the demo checks were removed, and
+the demo database was paused (not deleted). Production is the only environment.
+`PLAN_round50_demo_onboarding.md` is kept as history only. Do not recreate a demo
+environment without a new confirmed Round.
 
 ## Round 63 — iReservation developer handover
 

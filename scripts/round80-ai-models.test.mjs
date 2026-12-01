@@ -171,3 +171,30 @@ await ok('the daily cron runs the check first, capped, and a failure never stops
   assert.ok(deploymentConfig({}).crons.some(c => c.path === '/api/ical-sync'), 'daily cron exists');
 });
 console.log(`PASS round80 ai models (phase 2): daily check ok/failed, retirement warning window, 90-day purge, cron wiring`);
+
+// ── Phase 3: admin «AI models» actions ──────────────────────────────
+await ok('admin read: main/backup models, retirement dates, latest 30 events (no addresses)', async () => {
+  const paths = [];
+  const out = await E.handleAiModelsAction('ai_models_read', { env: {}, get: async p => { paths.push(p); return [{ kind: 'check_ok', model: 'claude-sonnet-5-5', reason: null, emailed: false, created_at: '2026-12-02T04:00:01Z' }]; } });
+  assert.equal(out.status, 200); assert.equal(out.body.primary, 'claude-sonnet-5-5'); assert.equal(out.body.backup, 'claude-opus-5-5');
+  assert.deepEqual(out.body.models.map(m => [m.id, m.role]).sort(), [['claude-opus-5-5', 'backup'], ['claude-sonnet-5-5', 'primary']]);
+  assert.match(paths[0], /^ai_model_events\?select=kind,model,reason,emailed,created_at&order=created_at\.desc&limit=30$/);
+  assert.ok(!JSON.stringify(out.body).includes('@'));
+});
+await ok('admin test alert: one email per valid admin address; counts only in the audit metadata; failure → 502', async () => {
+  const sent = [];
+  const out = await E.handleAiModelsAction('ai_models_test_alert', { env: {}, get: async () => [{ email: 'owner@example.invalid' }, { email: '' }], sendEmail: async (to, subject, html) => { sent.push({ to, subject, html }); return { ok: true }; } });
+  assert.equal(out.status, 200); assert.deepEqual(out.body, { sent: 1, tried: 1 }); assert.deepEqual(out.audit, { sent: 1, tried: 1 });
+  assert.match(sent[0].subject, /email di prova degli avvisi AI \/ AI alert test email/); assert.match(sent[0].html, /claude-sonnet-5-5.*claude-opus-5-5/s);
+  const bad = await E.handleAiModelsAction('ai_models_test_alert', { env: {}, get: async () => [{ email: 'owner@example.invalid' }], sendEmail: async () => ({ ok: false }) });
+  assert.equal(bad.status, 502);
+  assert.equal((await E.handleAiModelsAction('nope', { get: async () => [] })).status, 400);
+  const src = fs.readFileSync(new URL('../api/admin-host-health.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf("if (action === 'ai_models_read' || action === 'ai_models_test_alert')"), src.indexOf("if (action === 'users_overview')"));
+  assert.ok(src.indexOf('const gate = await verifyAdmin(req, deps);') < src.indexOf("action === 'ai_models_read'"), 'behind the server admin check');
+  assert.match(block, /ai_models_test_alert' && !\(await audit\.first\(ev\)\)\) return res\.status\(AUDIT_UNAVAILABLE/, 'the email is journalled before it is sent');
+  assert.match(block, /await audit\.after\(/);
+  const mig = fs.readFileSync(new URL('../supabase/migrations/20261201150000_round80_ai_model_events.sql', import.meta.url), 'utf8');
+  assert.match(mig, /\|ai_models_\(read\|test_alert\)\)\$'/, 'audit whitelist accepts the two actions');
+});
+console.log('PASS round80 ai models (phase 3): admin read and test alert');

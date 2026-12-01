@@ -27,4 +27,14 @@ REVOKE ALL ON public.ai_model_events FROM PUBLIC, anon, authenticated, service_r
 GRANT SELECT, INSERT, DELETE ON public.ai_model_events TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.ai_model_events_id_seq TO service_role;
 
+-- Admin log: the two admin actions of the «AI models» box (Round 67 whitelist,
+-- same list as Round 77 plus ai_models_read / ai_models_test_alert).
+DO $$ BEGIN
+  IF to_regclass('public.admin_access_events') IS NOT NULL THEN
+    ALTER TABLE public.admin_access_events DROP CONSTRAINT IF EXISTS admin_access_events_action_check;
+    ALTER TABLE public.admin_access_events ADD CONSTRAINT admin_access_events_action_check
+      CHECK (action ~ '^(host_health_read|audit_read|dsar_(export|erase_preview|erase)|billing_[a-z_]{2,40}|invite_(send|resend|revoke|link)|alloggiati_admin_[a-z_]{2,40}|alloggiati_support_read|impersonation_view|account_email_change(_preview)?|contacts_(list|create|update|delete|note_add|note_delete)|ai_models_(read|test_alert))$');
+  END IF;
+END $$;
+
 COMMIT;

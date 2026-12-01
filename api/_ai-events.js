@@ -64,3 +64,35 @@ export async function recordAiEvent(kind, details = {}, deps = {}) {
 export function onAiBackup({ primary, backup, reason }) {
   return recordAiEvent('backup_used', { model: primary, reason, backup });
 }
+
+// Round 80 Phase 3 — admin «AI models» box: status and a test alert email.
+// Reads use the service role; the admin gate and audit are in admin-host-health.
+export async function handleAiModelsAction(action, deps = {}) {
+  const { configuredModels, PROFILES } = await import('../lib/ai-models.mjs');
+  const { primary, backup } = configuredModels(deps.env || process.env);
+  if (action === 'ai_models_read') {
+    const events = await deps.get('ai_model_events?select=kind,model,reason,emailed,created_at&order=created_at.desc&limit=30').catch(() => null);
+    return { status: 200, body: {
+      primary, backup,
+      models: Object.entries(PROFILES).map(([id, p]) => ({ id, label: p.label, retires: p.retires || null, role: id === primary ? 'primary' : id === backup ? 'backup' : null })),
+      events: Array.isArray(events) ? events : null,
+    } };
+  }
+  if (action === 'ai_models_test_alert') {
+    const admins = await deps.get('admin_users?select=email').catch(() => []);
+    const send = deps.sendEmail || sendHostEmail;
+    const subject = 'WelcomeBnB · email di prova degli avvisi AI / AI alert test email';
+    const html = `<p><b>IT</b> — Questa è un'email di prova: gli avvisi sui modelli AI (modello di riserva in uso, controllo giornaliero fallito, modello in ritiro) arriveranno a questo indirizzo. Modello principale: ${primary}; riserva: ${backup}.</p>`
+      + `<p><b>EN</b> — This is a test: AI model alerts (backup in use, daily check failed, model retiring) will arrive at this address. Main model: ${primary}; backup: ${backup}.</p>`;
+    let sent = 0, tried = 0;
+    for (const a of Array.isArray(admins) ? admins : []) {
+      const to = String(a && a.email || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) continue;
+      tried++;
+      const out = await send(to, subject, html).catch(() => ({ ok: false }));
+      if (out && out.ok) sent++;
+    }
+    return { status: sent ? 200 : 502, body: { sent, tried }, audit: { sent, tried } };
+  }
+  return { status: 400, body: { error: 'Unknown action' } };
+}

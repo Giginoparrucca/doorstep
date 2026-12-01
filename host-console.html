@@ -2548,26 +2548,6 @@ observePageToolbarHeader();
 </script>
 <script src="/app-config.js"></script>
 <script src="/app-bootstrap.js"></script>
-<script>
-// Round 50 Phase 5 — persistent demo banner on the host console. See
-// the twin block in index.html.
-(function () {
-  try {
-    var cfg = window.WELCOME_BNB_CONFIG;
-    if (!cfg || cfg.mode !== 'demo') return;
-    var style = document.createElement('style');
-    style.textContent = '.demo-banner-r50{position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#fbbf24;color:#4a3100;font:600 13px/1.4 system-ui,sans-serif;padding:6px 12px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,0.08)}body.demo-r50-pad{padding-top:28px}';
-    document.head.appendChild(style);
-    var el = document.createElement('div');
-    el.className = 'demo-banner-r50';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-label', 'Ambiente dimostrativo');
-    el.textContent = 'Demo WelcomeBnB · dati FACSIMILE · nessun ospite reale';
-    document.body.insertBefore(el, document.body.firstChild);
-    document.body.classList.add('demo-r50-pad');
-  } catch (e) { /* non-fatal */ }
-})();
-</script>
 <script src="/vendor/supabase-2.118.0.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <!-- Round 49 Phase 1 — the Alloggiati reference tables, line builder
@@ -2623,7 +2603,7 @@ const SUPABASE_KEY = APP_CONFIG.publicKey;
 // working (CORS allowlist in api/_cors.js) so already-sent guest
 // links and printed QR codes don't break.
 const APP_ORIGIN = APP_CONFIG.appOrigin;
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, APP_CONFIG.mode === 'demo' ? { auth: { storageKey: `wbnb-demo-auth-${APP_CONFIG.projectRef}` } } : {});
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {});
 
 let propertyId = null;
 let propertyData = null;
@@ -3551,7 +3531,7 @@ function _gpgActionPrompt(status, eng, topCats, isPreCheckin, hasDocs) {
 async function renderGaGuestBreakdown(events, summaryMap) {
   const el = document.getElementById('gaGuestBreakdown');
   if (!el) return;
-  summaryMap = summaryMap || {}; const cutoff = new Date(); cutoff.setHours(0, 0, 0, 0); cutoff.setDate(cutoff.getDate() - 7); const cutoffYmd = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`; const expiredCodes = new Set(); const { data: expiredReservations, error: expiryError } = await sb.from('ota_reservations').select('booking_code').eq('property_id', propertyId).eq('is_test', false).is('deleted_at', null).lte('checkout_date', cutoffYmd); if (expiryError) console.warn('Action board reservation expiry lookup failed:', expiryError); for (const reservation of expiredReservations || []) expiredCodes.add(reservation.booking_code).or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false');
+  summaryMap = summaryMap || {}; const cutoff = new Date(); cutoff.setHours(0, 0, 0, 0); cutoff.setDate(cutoff.getDate() - 7); const cutoffYmd = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`; const expiredCodes = new Set(); const { data: expiredReservations, error: expiryError } = await sb.from('ota_reservations').select('booking_code').eq('property_id', propertyId).eq('is_test', false).is('deleted_at', null).lte('checkout_date', cutoffYmd); if (expiryError) console.warn('Action board reservation expiry lookup failed:', expiryError); for (const reservation of expiredReservations || []) expiredCodes.add(reservation.booking_code).or('is_test.eq.false');
   const today = new Date();
 
   // Group events by booking_code (or session_id for anonymous).
@@ -6127,7 +6107,7 @@ async function renderDashboard() {
     // echo linked to a direct booking doesn't produce a second phantom
     // "Awaiting check-in" tile for the same stay.
     const { data: activeRes } = await sb.from('ota_reservations')
-      .select('id, platform, guest_name, room_id, checkin_date, checkout_date, booking_code').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, platform, guest_name, room_id, checkin_date, checkout_date, booking_code').or('is_test.eq.false')
       .eq('property_id', propertyId)
       .eq('entry_type', 'reservation')
       .eq('status', 'active')
@@ -6375,7 +6355,7 @@ async function renderCoverageLostBanner() {
   let echoes = [];
   try {
     const { data, error } = await sb.from('ota_reservations')
-      .select('id, platform, coverage_lost_at, covered_by_reservation_id').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, platform, coverage_lost_at, covered_by_reservation_id').or('is_test.eq.false')
       .eq('property_id', propertyId)
       .is('deleted_at', null)
       .not('covered_by_reservation_id', 'is', null)
@@ -6395,7 +6375,7 @@ async function renderCoverageLostBanner() {
   let directs = [];
   try {
     const { data } = await sb.from('ota_reservations')
-      .select('id, guest_name, checkin_date, checkout_date, status').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, guest_name, checkin_date, checkout_date, status').or('is_test.eq.false')
       .in('id', directIds)
       .eq('status', 'active')
       .is('deleted_at', null);
@@ -6491,7 +6471,7 @@ async function renderUpcomingReservationsPanel() {
     // 500s with "Reservation does not match roster" for every booking
     // whose guest_count > 1.
     const { data, error } = await sb.from('ota_reservations')
-      .select('id, platform, guest_name, guest_count, is_test, checkin_date, checkout_date, reservation_url, summary, booking_code, keybox_code, checkin_reopened_at, room_id').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, platform, guest_name, guest_count, is_test, checkin_date, checkout_date, reservation_url, summary, booking_code, keybox_code, checkin_reopened_at, room_id').or('is_test.eq.false')
       .eq('property_id', propertyId)
       .eq('entry_type', 'reservation')
       .eq('status', 'active')
@@ -6855,14 +6835,14 @@ async function _showReservationDetail(reservationId) {
   if (isDirect) {
     try {
       const { data } = await sb.from('ota_reservations')
-        .select('id, platform, entry_type, channel, guest_name, guest_count, contact_phone, contact_email, notes, checkin_date, checkout_date, booking_code, keybox_code, link_sent_at, created_by').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+        .select('id, platform, entry_type, channel, guest_name, guest_count, contact_phone, contact_email, notes, checkin_date, checkout_date, booking_code, keybox_code, link_sent_at, created_by').or('is_test.eq.false')
         .eq('id', reservationId).maybeSingle();
       if (data) full = { ...r, ...data };
     } catch (_) {}
     // Fetch OTA echoes that point at this direct row.
     try {
       const { data } = await sb.from('ota_reservations')
-        .select('id, platform, checkin_date, checkout_date, status').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+        .select('id, platform, checkin_date, checkout_date, status').or('is_test.eq.false')
         .eq('covered_by_reservation_id', reservationId)
         .is('deleted_at', null);
       coveredEchoes = data || [];
@@ -6993,7 +6973,7 @@ async function editDirectReservation(id) {
   const it = hostLang === 'it';
   try {
     const { data, error } = await sb.from('ota_reservations')
-      .select('id, entry_type, channel, guest_name, guest_count, contact_phone, contact_email, notes, checkin_date, checkout_date, room_id').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, entry_type, channel, guest_name, guest_count, contact_phone, contact_email, notes, checkin_date, checkout_date, room_id').or('is_test.eq.false')
       .eq('id', id).maybeSingle();
     if (error || !data) {
       toast(it ? 'Caricamento fallito.' : 'Load failed.');
@@ -7067,7 +7047,7 @@ async function unlinkCoverage(otaId, btn) {
   try {
     // Read status first so we know whether to also revive.
     const { data: cur } = await sb.from('ota_reservations')
-      .select('status,raw').eq('id', otaId).maybeSingle().or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false');
+      .select('status,raw').eq('id', otaId).maybeSingle().or('is_test.eq.false');
     const patch = { covered_by_reservation_id: null, coverage_lost_at: null };
     if (cur?.raw?.welcomebnb_auto_echo) patch.raw = { ...cur.raw, welcomebnb_auto_echo: false, welcomebnb_echo_ignored: true };
     if (cur && cur.status === 'cancelled') patch.status = 'active';
@@ -7142,7 +7122,7 @@ async function _computeReservationOverlap(propId, checkinISO, checkoutISO, exclu
   if (!propId || !checkinISO || !checkoutISO) return [];
   try {
     const q = sb.from('ota_reservations')
-      .select('id, property_id, uid, entry_type, guest_name, checkin_date, checkout_date, platform, covered_by_reservation_id, room_id, raw, status, is_test').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, property_id, uid, entry_type, guest_name, checkin_date, checkout_date, platform, covered_by_reservation_id, room_id, raw, status, is_test').or('is_test.eq.false')
       .eq('property_id', propId)
       .eq('status', 'active')
       .is('deleted_at', null)
@@ -7539,7 +7519,7 @@ async function _renderUpcomingCalendarBody(buildHeader) {
   let rows = [];
   try {
     const { data, error } = await sb.from('ota_reservations')
-      .select('id, property_id, platform, entry_type, channel, guest_name, checkin_date, checkout_date, reservation_url, summary, booking_code, keybox_code, covered_by_reservation_id, room_id, raw, status, is_test').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, property_id, platform, entry_type, channel, guest_name, checkin_date, checkout_date, reservation_url, summary, booking_code, keybox_code, covered_by_reservation_id, room_id, raw, status, is_test').or('is_test.eq.false')
       .eq('property_id', propertyId)
       .in('entry_type', ['reservation', 'block'])
       .eq('status', 'active')
@@ -9156,7 +9136,7 @@ async function regenerateRotatingCodesForLengthChange(oldLen, newLen) {
     // echo shouldn't get its own rotating code; the direct row owns
     // the guest link and, transitively, the keybox code.
     const { data, error } = await sb.from('ota_reservations')
-      .select('id, booking_code, checkout_date, keybox_code').or(APP_CONFIG.mode === 'demo' ? 'is_test.eq.false,and(is_test.eq.true,booking_code.like.DEMO-*)' : 'is_test.eq.false')
+      .select('id, booking_code, checkout_date, keybox_code').or('is_test.eq.false')
       .eq('property_id', propertyId)
       .is('deleted_at', null)
       .is('covered_by_reservation_id', null)

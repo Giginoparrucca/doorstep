@@ -1,5 +1,5 @@
 import { supabaseAuthHeaders } from './_supabase-auth.js';
-import { SUPABASE_URL, APP_BASE_URL, environmentReady, IS_DEMO } from './_environment.js';
+import { SUPABASE_URL, APP_BASE_URL, environmentReady } from './_environment.js';
 import { supportWhatsappHtml, supportWhatsappText } from './_support-contact.js';
 // api/_notify-host.js — Round 42 shared host-notification pipeline.
 //
@@ -59,7 +59,7 @@ function _ensureVapid() {
 
 // ── Public: called from api/guest-chat.js after a successful insert ──
 export async function notifyHostForChatInsert({ propertyId, bookingCode, sender, message, isTest }) {
-  if (!environmentReady() || IS_DEMO) return { skipped: 'demo_or_invalid_environment' };
+  if (!environmentReady()) return { skipped: 'invalid_environment' };
   try {
     if (isTest === true) return { skipped: 'test' };
     if (!propertyId || !sender) return { skipped: 'missing args' };
@@ -147,7 +147,7 @@ export async function notifyHostForChatInsert({ propertyId, bookingCode, sender,
 
 // ── Public: called by api/notify-test.js. Bypasses throttle. ─────────
 export async function sendTestNotification(hostId) {
-  if (!environmentReady() || IS_DEMO) return { skipped: 'demo_or_invalid_environment' };
+  if (!environmentReady()) return { skipped: 'invalid_environment' };
   try {
     // Any property the host owns → use its language + name for the payload.
     // If they own none, the test still fires but says "WelcomeBnB".
@@ -211,7 +211,7 @@ export function autofileAlertText(kind, text, lang, propertyName) {
 }
 
 export async function notifyHostAutofileAlert({ propertyId, hostId, lang, propertyName, kind, text, url }) {
-  if (!environmentReady() || IS_DEMO) return { skipped: 'demo_or_invalid_environment' };
+  if (!environmentReady()) return { skipped: 'invalid_environment' };
   if (!propertyId || !hostId || !kind || !text) {
     return { ok: false, error: 'missing_required' };
   }
@@ -253,7 +253,7 @@ export async function notifyHostAutofileAlert({ propertyId, hostId, lang, proper
 // Channel dispatch
 // ═════════════════════════════════════════════════════════════════════
 async function _fireChannels({ settings, hostId, propertyId, convKey, trigger, text, url, tag, emailAddr, forceEmail }) {
-  if (!environmentReady() || IS_DEMO) return [];
+  if (!environmentReady()) return [];
   const results = [];
 
   const pushEnabled = settings.push_enabled === true;

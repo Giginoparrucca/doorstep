@@ -24,7 +24,7 @@ for (const sig of REVOKED) {
 }
 await new PGlite().exec(sql); // absent functions are skipped
 // No browser page calls a revoked function; the server calls keybox with the service key.
-const pages = ['index.html', 'host-console.html', 'admin.html', 'demo-launch.html'].map(read).join('\n')
+const pages = ['index.html', 'host-console.html', 'admin.html'].map(read).join('\n')
   .split('\n').filter(l => !/^\s*(\/\/|\*|<!--)/.test(l)).join('\n'); // code, not comments
 for (const sig of REVOKED) assert.ok(!new RegExp('\\b' + sig.slice(0, sig.indexOf('(')) + '\\b(?!_)').test(pages), 'no page calls ' + sig);
 const guest = read('api/guest.js'); const i = guest.indexOf('rpc/get_reservation_keybox');

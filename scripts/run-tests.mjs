@@ -10,9 +10,8 @@
 //              (reported `skipped — no python3` otherwise)
 //   browser:   scripts/*-browser.test.mjs (Chromium needed; skipped
 //              with reason when it is missing or no display is set up)
-//   live:      scripts/demo-live-smoke.mjs — read-only hosted smoke.
-//              Needs the demo property id to run against the live demo;
-//              skipped with reason when env is incomplete.
+//   live:      scripts/*.test.live.mjs — read-only production smoke;
+//              each file skips with a reason when its env is incomplete.
 //
 // Modes (first CLI arg; defaults to `all`):
 //   test        offline only
@@ -61,13 +60,9 @@ function listTests() {
     if (name.endsWith('.test.py')) { python.push(full); continue; }
   }
   offline.sort(); browser.sort(); python.sort(); liveSuffix.sort();
-  // Live suite is a hybrid: a short allowlist of legacy files whose
-  // names don't follow the `.test.live.mjs` convention (demo-live-smoke
-  // predates it), plus every discovered `*.test.live.mjs` file (Round
-  // 60b onward). The convention wins for new tests so adding one needs
-  // no runner edit.
-  const liveAllowlist = [resolve(scriptsDir, 'demo-live-smoke.mjs')].filter(existsSync);
-  const live = [...liveAllowlist, ...liveSuffix];
+  // Live suite: every discovered `*.test.live.mjs` file (Round 60b onward).
+  // The demo smoke was removed with the demo environment (1 Dec 2026).
+  const live = [...liveSuffix];
   return { offline, browser, python, live };
 }
 
@@ -91,17 +86,6 @@ function haveChromium() {
     if (probe.status === 0 && probe.stdout.trim()) return true;
   } catch { /* ignore */ }
   return false;
-}
-
-function liveSmokePreflight() {
-  // The smoke needs an explicit origin + a disposable property id.
-  // Without them the runner reports a skip, not a pass, so CI never
-  // silently claims the live gate ran.
-  const origin = process.env.DEMO_SMOKE_ORIGIN;
-  const propertyId = process.env.DEMO_SMOKE_PROPERTY_ID;
-  if (!origin) return { ok: false, reason: 'DEMO_SMOKE_ORIGIN not set' };
-  if (!propertyId) return { ok: false, reason: 'DEMO_SMOKE_PROPERTY_ID not set' };
-  return { ok: true, origin, propertyId };
 }
 
 function fmtDuration(ms) {
@@ -195,7 +179,6 @@ async function main() {
   const { offline, browser, python, live } = listTests();
   const pythonAvailable = hasPython();
   const chromiumAvailable = haveChromium();
-  const livePre = liveSmokePreflight();
 
   const run = { test: false, browser: false, live: false };
   if (MODE === 'test') run.test = true;
@@ -243,21 +226,7 @@ async function main() {
   if (run.live) {
     const r4 = await runGroup('live (hosted smoke)', live, (file) => {
       const label = relative(repoRoot, file);
-      // Legacy allowlist entry needs its origin + property id up front;
-      // the runner enforces the preflight for it and spawns no process
-      // if either is missing. Discovered *.test.live.mjs files decide
-      // their own skip conditions (exit 77 with a reason on stderr) so
-      // adding a new live test needs no runner edit.
-      const isLegacySmoke = file.endsWith('/demo-live-smoke.mjs');
-      if (isLegacySmoke) {
-        return {
-          label,
-          skip: livePre.ok ? null : livePre.reason,
-          cmd: process.execPath,
-          args: [file, livePre.origin || ''],
-          env: { ...process.env },
-        };
-      }
+      // Each *.test.live.mjs decides its own skip (exit 77 with a reason).
       return {
         label,
         cmd: process.execPath,

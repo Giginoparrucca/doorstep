@@ -1,6 +1,6 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, APP_BASE_URL, rejectDemoIntegration } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, APP_BASE_URL } from './_environment.js';
 // api/telegram-webhook.js — Round 42.
 //
 // Receives Telegram updates. Authenticated by the X-Telegram-Bot-Api-Secret-Token
@@ -23,7 +23,6 @@ const WEBHOOK_SECRET    = process.env.TELEGRAM_WEBHOOK_SECRET || '';
 
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'telegram')) return;
   if (req.method !== 'POST') return res.status(405).end();
   const got = req.headers['x-telegram-bot-api-secret-token'] || '';
   if (!WEBHOOK_SECRET || !_constantTimeEq(String(got), WEBHOOK_SECRET)) {

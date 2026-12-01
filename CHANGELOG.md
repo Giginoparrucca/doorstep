@@ -7,6 +7,22 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Demo environment retired (Claude, 1 December 2026)
+
+**Asked by Daniele** («We don't need the demo anymore. Can we get rid of it?»; after the pros and cons, «Go ahead»): remove the demo code and the demo website, and **pause** the demo database instead of deleting it.
+
+- **Removed from the code:**
+  - the presenter page `demo-launch.html`, the demo fixtures/reset library, the demo reset migration file, the Italian presenter script and its PDF;
+  - every `scripts/demo-*` script and test, and the onboarding host-gate probe that ran only on demo builds;
+  - the demo branch of the configuration (`lib/environment.mjs`, `lib/deployment-config.mjs`, `app-bootstrap.js`): production is now the only accepted mode, and `APP_ENV=demo` fails the build;
+  - the demo guard in 10 server functions (`rejectDemoIntegration`, `IS_DEMO`), the Alloggiati demo filing simulation and the iReservation demo refusal;
+  - the demo banners and the «DEMO-*» booking filters in the guest app, host console and admin.
+- **Kept on purpose:** the CRM lead stage «demo» in admin contacts (that is a sales step, not the environment); `PLAN_round50_demo_onboarding.md` and the Round 50 docs as history, each marked «Retired 1 Dec 2026».
+- **Nothing changes for hosts or guests:** production configuration (`app-config.js`) is byte-for-byte the same.
+- **Tests:** `environment` and `deployment-config` rewritten for production only (demo mode, a foreign database and a foreign key all refused; secrets never reach the browser file). Demo pages dropped from `round65-supply-chain` (+ browser) and `round75-definer-grants`. `alloggiati-support`, `admin-access`, `onboarding-test-isolation` and `host-share` updated. ROPA consent-card citations moved to `index.html:4791` / `:4413`.
+- **AGENTS.md:** the Round 50 section now says the demo is retired and must not be recreated without a new confirmed Round.
+- **Status:** PR pending; infrastructure (delete the `welcomebnb-demo` Vercel project, pause the demo database) follows the merge.
+
 ### Round 78 — Photos and videos in the check-in instructions (Claude, from 30 November 2026)
 
 Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_media.md`. Decisions taken by Daniele: D1 video by direct upload (max 60 s / 50 MB); D2 every step unlocks only after check-in (Round 66 gate); D3 steps can be shared or per room; D4 option A — the entry view is no longer wiped when the guest switches app or loses signal (nothing stored on the phone; still cleared on denial, scope change and checkout + 2 h).
@@ -146,7 +162,7 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
 
 **Phase 6 — Tests and close (Claude Opus 5.5, in progress).**
 - **Host guide (`host-guides.js`, Property Details), 3 new IT/EN questions:** how to add photo/video steps (limits 10 + 5 per room, 60 s); when guests see them (only after check-in, with the codes; shared + own room; they stay on screen with no signal); what not to photograph (the code, people, plates; photos resized and GPS removed).
-- **Real-device checks — needs Daniele.** These cannot be faked in a test browser. Use a test property or the demo, never a real guest booking.
+- **Real-device checks — needs Daniele.** These cannot be faked in a test browser. Use a test property, never a real guest booking.
   1. **iPhone, Safari, photo.** Console → Proprietà → ✏️ Modifica → «📷 Scatta foto» → take a photo of a door → Salva. Expected: the step appears with the photo. Open the guest link of a test booking that has completed check-in: the photo shows as «Passaggio 1».
   2. **iPhone, Safari, video.** «🎬 Registra video», 10–20 s → Salva.
      - If the app says «Questo video non si apre qui…», the iPhone records HEVC: set Impostazioni → Fotocamera → Formati → **Più compatibile** and record again.
@@ -156,7 +172,7 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
   5. **Android, Chrome, upload.** Add one photo and one video from an Android phone. Expected: both save and show to the guest.
   6. **Slow connection.** In desktop Chrome, DevTools → Network → «Slow 3G», open the guest link. Expected: the list and captions appear first, photos load as you scroll, the video loads only after tapping ▶.
   7. **Offline at the door.** On a phone, open the released guest link, then airplane mode. Expected: code, text and photos stay, with «Offline — ultimo aggiornamento alle HH:MM». Turn airplane mode off: the badge disappears.
-- **Still blocked: the demo** (Phase 4). The demo database is ~30 migrations behind and needs a separate update before it can show photo steps.
+- ~~Still blocked: the demo~~ (Phase 4). **Moot since 1 Dec 2026:** Daniele retired the demo environment (see «Demo environment retired» above).
 - **Gate (Phases 4–6, PR #365).**
   - Local full suite: **PASS 180 / FAIL 2 / SKIP 3**.
     - `share-browser`: the named container-only failure; it passes in CI.
@@ -164,7 +180,7 @@ Requested by Daniele on 30 November 2026. Specification: `PLAN_round78_entry_med
     - Skips: demo origin, private demo catalog, pglast.
   - First CI run **PASS 181 / FAIL 1** (that same test). After the fix, CI `regression` **green**.
 - **Shipped:** PR #365 merged as `489d7ce`. Production `index.html`, `lib/guest-entry-refresh.js`, `host-onboarding.js` and `host-guides.js` are identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 6**: demo origin, iReservation probe off, two service-key probes, rate-limit probe, schema drift (service key).
-- **Round 78 status:** everything is live for hosts and guests. It stays open for (1) the real-device checks (Daniele) and (2) the demo database update, needed before the demo can show photo steps.
+- **Round 78 status:** everything is live for hosts and guests. It stays open for the real-device checks (Daniele). (The demo database update is no longer needed: the demo was retired on 1 Dec 2026.)
 
 ### Party size: no more «head of group» without companions (Claude, 29–30 November 2026)
 
@@ -1754,7 +1770,7 @@ Daniele confirmed on 30 November 2026 after the plain-language recap. Specificat
 | 1 — Storage and table | shipped — PR #362 (`49de38d`) — Claude Opus 5.5 | Migration `round78_entry_steps` applied and verified; private `entry-media`; RLS + explicit grants tested as the real `authenticated` host; schema-drift lookup 50/50. |
 | 2 — Host editor | shipped — PR #363 (`e6af303`) — Claude Opus 5.5 | `host-entry-steps.js` in Property → Check-in instructions; photo re-encode (EXIF/GPS stripped), video checks, limits, rooms, preview; part of the property Save. |
 | 3 — Guest delivery | shipped — PR #364 (`cbce814`) — Claude Opus 5.5 | `/api/guest` signs private links only when `allow_entry`, shared + resolved room; numbered list, viewer, tap-to-load video, nothing stored. |
-| 4 — Chat, onboarding, demo | **Phase 4a shipped** — PR #365 (`489d7ce`) — Claude Opus 5.5: chat captions + readiness. **Demo blocked** (demo database ~30 migrations behind; needs a separate update) | Protected chat context, readiness, demo steps. |
+| 4 — Chat, onboarding, demo | **Phase 4a shipped** — PR #365 (`489d7ce`) — Claude Opus 5.5: chat captions + readiness. **Demo part withdrawn:** Daniele retired the demo environment on 1 Dec 2026, so there is no demo to update | Protected chat context, readiness, demo steps. |
 | 5 — Keep the entry view at the door (D4 = A) | shipped — PR #365 (`489d7ce`) — Claude Opus 5.5 | View kept on hidden/offline/failed refresh; cleared on denial, scope change and server-clock checkout + 2 h; nothing persisted. |
 | 6 — Tests and close | **partial** — PR #365 (`489d7ce`) — Claude Opus 5.5: full suite + CI green, host guide IT/EN. **Real-device checks pending — needs Daniele** (checklist above). | Full suite, real-device checklist, host guide IT/EN. |
 

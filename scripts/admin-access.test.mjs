@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {parseHTML} from 'linkedom';
 const host=fs.readFileSync(new URL('../host-console.html',import.meta.url),'utf8'),admin=fs.readFileSync(new URL('../admin.html',import.meta.url),'utf8');
 function fn(source,name){let i=source.indexOf('function '+name+'(');assert.ok(i>=0,name);if(source.slice(i-6,i)==='async ')i-=6;return source.slice(i,source.indexOf('\n}\n',i)+2);}
-for(const origin of ['https://app.welcomebnb.it','https://welcomebnb.vercel.app','https://demo.welcomebnb.it']){
+for(const origin of ['https://app.welcomebnb.it','https://welcomebnb.vercel.app']){
  const nav=[],logs=[],errors=[];let user={id:'admin-fixture',email:'admin@example.invalid'},allowed=true,logError=null;
  const {document}=parseHTML('<html><body><div id="loginOverlay" class="hidden"></div></body></html>');
  const ctx=vm.createContext({URL,document,console:{warn:()=>{}},window:{location:{origin,assign:u=>nav.push(u)}},showLoginError:e=>errors.push(e),adminToast:e=>errors.push(e),isAdmin:async()=>allowed,

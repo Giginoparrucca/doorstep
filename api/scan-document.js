@@ -1,6 +1,6 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
-import { rejectInvalidEnvironment, SUPABASE_URL, rejectDemoIntegration } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL } from './_environment.js';
 // api/scan-document.js — WelcomeBnB ID / passport scan endpoint.
 //
 // Round 18.1: accepts an image OR a PDF; Claude reads PDFs natively.
@@ -22,7 +22,6 @@ const SCAN_PROPERTY_DAILY_LIMIT = 60;
 
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
-  if (rejectDemoIntegration(res, 'document_scan')) return;
   // Origin / CORS — Round 34.2: shared api/_cors.js.
   const allowed = applyCors(req, res);
   if (req.method === 'OPTIONS') return res.status(allowed ? 200 : 403).end();

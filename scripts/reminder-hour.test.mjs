@@ -18,7 +18,7 @@ assert.equal(romeHour('2026-11-06T06:05:00Z'), 7); assert.equal(reminderDue(rome
 assert.equal(romeHour('2026-07-06T05:05:00Z'), 7); assert.equal(reminderDue(romeHour('2026-07-06T05:05:00Z'), 7), true, 'summer: at 07:00');
 assert.equal(reminderDue(romeHour('2026-11-06T08:05:00Z'), 9), true, 'a 09:00 choice in winter');
 
-// Hourly schedule (Vercel Pro); demo has none.
+// Hourly schedule (Vercel Pro).
 assert.deepEqual(deploymentConfig({}).crons.find(c => c.path === '/api/send-arrival-reminders'), { path: '/api/send-arrival-reminders', schedule: '5 * * * *' });
 
 // Server reads the column and gates on it.

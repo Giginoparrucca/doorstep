@@ -1,7 +1,7 @@
 // Action-routed through ical-sync to preserve the existing 12-function budget.
 import { randomUUID } from 'node:crypto';
 import { applyCors } from './_cors.js';
-import { rejectInvalidEnvironment, rejectDemoIntegration, SUPABASE_URL, SUPABASE_ANON_KEY } from './_environment.js';
+import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY } from './_environment.js';
 import { configuration, seal, connectionContext, createReadClient, IresError, safeError } from './_ireservation-core.js';
 import { createStore } from './_ireservation-store.js';
 import { comparisonAction } from './_ireservation-comparison-actions.js';
@@ -14,7 +14,7 @@ function status(row) {
 export function createConnectionHandler({ env = process.env, transport = fetch, store: suppliedStore, comparisonStore } = {}) {
   return async function handle(req, res) {
     res.setHeader('Cache-Control', 'no-store');
-    if (rejectInvalidEnvironment(res) || rejectDemoIntegration(res, 'ireservation')) return;
+    if (rejectInvalidEnvironment(res)) return;
     const origin = req.headers?.origin || req.headers?.Origin;
     if (!applyCors(req, res) && origin) return res.status(403).json({ code: 'origin_forbidden' });
     if (req.method === 'OPTIONS') return res.status(204).end();

@@ -18,7 +18,7 @@ function harness(lang='en',origin='https://app.welcomebnb.it') {
  const controller=moduleWindow.HostShare.create({root,context:()=>context,ensureCodes:async rows=>{assigned.push(...rows.map(r=>r.id));for(const r of rows)r.booking_code='ASSIGNED-'+r.id;}});
  return {window:moduleWindow,document,root,controller,db,context,copy,queries,assigned,opened,setFail:v=>fail=v,setCopyFail:v=>copyFail=v,setPause:v=>pause=v};
 }
-for(const lang of ['en','it'])for(const origin of ['https://app.welcomebnb.it','https://demo.welcomebnb.it']) {
+for(const lang of ['en','it'])for(const origin of ['https://app.welcomebnb.it']) {
  const h=harness(lang,origin);await h.controller.load();
  assert.equal(h.root.querySelectorAll('#shareBooking option').length,1);
  assert.equal(h.root.querySelector('guest'),null,'guest label escaped');
@@ -42,10 +42,11 @@ h.setFail(true);await h.controller.load();assert.ok(h.root.querySelector('[data-
 h.db.ota_reservations=[];h.db.checkins=[];await h.controller.load();assert.equal(h.root.querySelector('textarea'),null);assert.match(h.root.textContent,/No bookings/);
 const paged=harness();paged.db.ota_reservations=Array.from({length:501},(_,i)=>fixture({id:'r'+i,booking_code:'C'+i}));await paged.controller.load();assert.equal(paged.controller.getState().rows.length,501);assert.ok(paged.queries.some(q=>q.from===500));
 const race=harness();let release;race.setPause(new Promise(r=>release=r));const old=race.controller.load();race.context.propertyId='p2';race.setPause(null);await race.controller.load();release();await old;assert.equal(race.controller.getState().property,'p2');assert.equal(race.root.querySelector('textarea'),null);
-const demo=harness();demo.context.mode='demo';demo.db.ota_reservations=[fixture({is_test:true,booking_code:'DEMO-A'}),fixture({id:'test2',is_test:true,booking_code:'TEST-X'})];await demo.controller.load();assert.equal(demo.controller.getState().rows.length,1);
+// The demo exception for DEMO-* test rows was removed with the demo (1 Dec 2026): test rows are never shared.
+const demo=harness();demo.context.mode='demo';demo.db.ota_reservations=[fixture({is_test:true,booking_code:'DEMO-A'}),fixture({id:'test2',is_test:true,booking_code:'TEST-X'})];await demo.controller.load();assert.equal(demo.controller.getState().rows.length,0);
 const source=fs.readFileSync(new URL('../host-console.html',import.meta.url),'utf8');assert.ok(!source.includes('function generateBookingCode('));assert.ok(!source.includes('id="pastBookingCodes"'));assert.equal((source.match(/onclick="openBookingShare\(decodeURIComponent\(this.dataset.shareCode\)\)"/g)||[]).length,2);
 for(const m of source.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(m[1].trim())new vm.Script(m[1]);
-console.log('PASS exclusions, check-in-only booking, stable missing-code path, explicit past selection, missing selection, pagination, errors/retry, empty, races, demo and entry-point/inline gates');
+console.log('PASS exclusions, check-in-only booking, stable missing-code path, explicit past selection, missing selection, pagination, errors/retry, empty, races, test rows never shared and entry-point/inline gates');
 // Phase 2: registration is never inferred from dates or another property.
 const m=harness();const R=m.window.HostShare;const base=fixture({guest_count:3});
 const guest=(id,extra={})=>({id,property_id:'p1',booking_code:base.booking_code,submitted_at:'2026-10-01T12:00:00Z',...extra});

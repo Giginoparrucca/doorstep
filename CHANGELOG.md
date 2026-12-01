@@ -16,7 +16,7 @@ Newest entries at the top of each section.
 - **Phase 3 — admin box:** Ops → «AI models»: main and backup model, retirement dates, the latest events, «Send a test alert email» (journalled before sending; audit whitelist + `ai_models_(read|test_alert)`). IT/EN dictionary entries (`admin-i18n-dict.js?v=2`).
 - **Tests:** `round80-ai-models` (settings per model, env override, backup reasons, one retry, streaming, alert throttle, no address logged, daily check ok/failed, retirement window, purge, cron wiring, admin read/test alert), `round80-ai-events-db` (PGlite: service role only, constraints), `round80-admin-ai-browser` (390/1440 × IT/EN), `claude-models` guard, `scan-document` retired-primary case. First CI run failed on two of these new checks (the dictionary version pin; the daily check calling Anthropic directly — moved into `pingModel`); fixed. CI `regression` **PASS 183 / FAIL 0 / SKIP 0**. Local `npm run test:all` before the fix: PASS 180 / FAIL 3 (the same two + the named container-only `share-browser`).
 - **Production:** Daniele said «Ready» and approved; migration applied. Verified: RLS on, no anon/authenticated access, service role INSERT yes / UPDATE no, audit whitelist includes the new actions; schema-drift lookup **52/52** with `round80_ai_model_events`. PR #371 merged as `0f68dce`; production `admin-ai-models.js`, `admin.html`, `admin-i18n-dict.js` identical to main; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
-- **Next — needs Daniele:** Ops → AI models → «Send a test alert email», and confirm the email arrives.
+- **Test alert (Daniele, 1 Dec):** «Email received». Admin log: `ai_models_read` ok; `ai_models_test_alert` requested, then ok with `{sent: 1, tried: 1, status: 200}` (counts only, no address). **Round 80 closed.** The first daily check runs at 04:00 UTC on 2 Dec; its result appears in Ops → AI models.
 
 ### Hotfix — retired AI model broke the document scan, chat and tax reader (Claude, 1 December 2026)
 
@@ -1833,7 +1833,7 @@ Daniele confirmed on 1 December 2026 (alerts by email). Specification: `PLAN_rou
 |---|---|---|
 | 1 — One setting and the backup | shipped — PR #371 (`0f68dce`) — Claude Opus 5.5 | `lib/ai-models.mjs` (profiles, `callClaude`), scan/chat/tax reader through it, `ai_model_events`, backup email; migration `round80_ai_model_events` applied and verified, schema-drift lookup 52/52. |
 | 2 — Daily check and warnings | shipped — PR #371 (`0f68dce`) — Claude Opus 5.5 | `api/_ai-health.js` in the daily cron (before the calendar sync, capped 25 s), `pingModel`, 60-day retirement warning, 90-day purge. |
-| 3 — Tests and close | **partial** — PR #371 — Claude Opus 5.5: full suite, CI, live checks, Ops «AI models» box. **Test alert email pending — needs Daniele** (Ops → AI models → «Send a test alert email»). | Full suite, CI, live checks, test email. |
+| 3 — Tests and close | shipped — PR #371 (`0f68dce`) — Claude Opus 5.5: full suite, CI, live checks, Ops «AI models» box; **test alert email received by Daniele (1 Dec)**. | Full suite, CI, live checks, test email. |
 
 ### Previous round — Round 79 (closed, 1 December 2026)
 

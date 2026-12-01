@@ -7,8 +7,12 @@
 // public.property_entry_steps (owner RLS + explicit grants, Phase 1).
 //   Photos: re-encoded in the browser (canvas → JPEG, longest side 1600 px,
 //           quality 0.8) — this drops EXIF, GPS included.
-//   Videos: MP4/MOV only, ≤ 60 s (read from a <video> element), ≤ 50 MB, no
-//           transcoding; poster frame captured at ~1 s when the browser can.
+//   Videos: MP4/MOV only, ≤ 60 s, ≤ 50 MB. Round 79: the length is read from
+//           the file itself (no playback, so HEVC works on every phone); the
+//           ORIGINAL is uploaded as {property}/{step}-source.mp4|.mov and the
+//           server (/api/entry-media-convert) converts it to H.264 MP4 with a
+//           poster and no metadata. The step shows «Processing…» until then;
+//           a conversion left unfinished restarts when the page opens.
 //   Captions: one line IT + EN (≤ 200), rendered with textContent only and
 //           marked data-i18n-skip / translate="no".
 //   Limits: 10 shared + 5 per room (also enforced in SQL).
@@ -77,6 +81,40 @@
     });
   }
 
+  // Round 79: length from the MP4/MOV container (moov → mvhd), reading only box
+  // headers with Blob.slice. No decoding, so any codec works. null if not found.
+  async function mp4Duration(file) {
+    const view = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
+    const type = (dv, at) => String.fromCharCode(dv.getUint8(at), dv.getUint8(at + 1), dv.getUint8(at + 2), dv.getUint8(at + 3));
+    async function box(o, end) {
+      if (o + 8 > end) return null;
+      const dv = await view(o, 16); if (dv.byteLength < 8) return null;
+      let size = dv.getUint32(0), hdr = 8;
+      if (size === 1) { if (dv.byteLength < 16) return null; size = Number(dv.getBigUint64(8)); hdr = 16; }
+      else if (size === 0) size = end - o;
+      return size >= hdr ? { type: type(dv, 4), size, hdr } : null;
+    }
+    let off = 0;
+    for (let guard = 0; guard < 64; guard++) {
+      const b = await box(off, file.size); if (!b) return null;
+      if (b.type === 'moov') {
+        let o = off + b.hdr;
+        for (let g2 = 0; g2 < 64; g2++) {
+          const c = await box(o, off + b.size); if (!c) return null;
+          if (c.type === 'mvhd') {
+            const m = await view(o + c.hdr, 32); const v = m.getUint8(0);
+            const ts = v === 1 ? m.getUint32(20) : m.getUint32(12);
+            const dur = v === 1 ? Number(m.getBigUint64(24)) : m.getUint32(16);
+            return ts > 0 && dur > 0 ? dur / ts : null;
+          }
+          o += c.size;
+        }
+        return null;
+      }
+      off += b.size;
+    }
+    return null;
+  }
   // Why a video could not be read, and what to do, for the phone in hand.
   function unreadableVideo(reason, ua) {
     ua = ua || (typeof navigator !== 'undefined' ? navigator.userAgent : '');
@@ -86,9 +124,10 @@
     const why = code === 'timeout' ? ['Il video non si è caricato in tempo.', 'The video did not load in time.']
       : code === 'duration' ? ['Non riesco a leggere la durata del video.', 'The video length cannot be read.']
       : ['Questo telefono o browser non riesce ad aprire questo video.', 'This phone or browser cannot open this video.'];
-    const fix = ios ? ['Su iPhone: Impostazioni → Fotocamera → Formati → «Più compatibile», poi registralo di nuovo.', 'On iPhone: Settings → Camera → Formats → «Most Compatible», then record it again.']
-      : android ? ['Riprova con «Scegli dalla galleria». Se non va, nella fotocamera disattiva «Video ad alta efficienza» (HEVC) e registra di nuovo un video breve.', 'Try again with «Choose from gallery». If it still fails, turn off «High efficiency video» (HEVC) in the camera settings and record a short video again.']
-      : ['Prova un video MP4 registrato dal telefono, oppure una foto.', 'Try an MP4 video recorded on a phone, or a photo.'];
+    // Round 79: the server converts any phone format (HEVC included), so hosts
+    // are never asked to change camera settings.
+    const fix = ios || android ? ['Scegli un altro video registrato con la fotocamera del telefono (MP4 o MOV).', 'Choose another video recorded with the phone camera (MP4 or MOV).']
+      : ['Prova un video MP4 o MOV registrato con un telefono, oppure una foto.', 'Try an MP4 or MOV video recorded on a phone, or a photo.'];
     return { it: `${why[0]} ${fix[0]} (codice: ${code})`, en: `${why[1]} ${fix[1]} (code: ${code})` };
   }
 
@@ -96,6 +135,17 @@
     const { container, lang, canEdit, client, propertyId, rooms } = opts;
     const probe = opts.probeVideo || probeVideo, reencode = opts.reencodePhoto || reencodePhoto;
     const uuid = opts.uuid || (() => crypto.randomUUID());
+    const readDuration = opts.readDuration || mp4Duration;
+    // Round 79: ask the server to convert one step; answers { status }.
+    const convert = opts.convert || (async stepId => {
+      const { data } = await client().auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      if (!token) return { status: 'processing' };
+      const r = await fetch('/api/entry-media-convert', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ step_id: stepId }) });
+      const body = await r.json().catch(() => ({}));
+      return r.status === 409 ? { status: 'processing', busy: true } : r.ok ? body : { status: 'processing', error: r.status };
+    });
+    const converting = new Set();
     let saved = [], draft = [], editing = false, busy = 0, baseline = '[]', loadedFor = null, generation = 0, status = { msg: '', bad: false };
     const it = () => lang() === 'it';
     const t = (a, b) => (it() ? a : b);
@@ -133,17 +183,39 @@
       let data = null, error = null;
       try {
         ({ data, error } = await client().from('property_entry_steps')
-          .select('id,property_id,room_id,position,media_type,media_path,poster_path,caption_it,caption_en')
+          .select('id,property_id,room_id,position,media_type,media_path,poster_path,caption_it,caption_en,media_status')
           .eq('property_id', pid).order('position', { ascending: true }));
       } catch (e) { error = e; }
       if (token !== generation) return;
       if (error) { baseline = snapshot(draft); render(); setStatus(L('Passaggi non disponibili: ricarica la pagina.', 'Steps unavailable: reload the page.'), true); return; }
       saved = (data || []).map(s => ({ ...s, _ord: s.position }));
-      await Promise.all(saved.map(async s => { s._url = await signedUrl(s.media_type === 'video' ? (s.poster_path || null) : s.media_path); s._video = s.media_type === 'video' ? await signedUrl(s.media_path) : null; }));
+      await Promise.all(saved.map(async s => {
+        if (s.media_type === 'video' && s.media_status && s.media_status !== 'ready') { s._url = null; s._video = null; return; } // not converted yet: no file to show
+        s._url = await signedUrl(s.media_type === 'video' ? (s.poster_path || null) : s.media_path); s._video = s.media_type === 'video' ? await signedUrl(s.media_path) : null;
+      }));
       if (token !== generation) return;
       draft = saved.map(s => ({ ...s }));
       renumber(); baseline = snapshot(draft); render();
+      for (const st of saved) if (st.media_type === 'video' && st.media_status === 'processing') runConversion(pid, st.id);
     }
+    // Round 79: start (or resume) the server conversion of one step, then show
+    // the result. A busy step (another tab converting) is asked again later.
+    async function runConversion(pid, stepId, attempt = 0) {
+      if (!canEdit() || converting.has(stepId)) return;
+      converting.add(stepId);
+      let out = null;
+      try { out = await convert(stepId); } catch (_) { out = null; } finally { converting.delete(stepId); }
+      if (loadedFor !== pid) return;
+      const status = out && out.status;
+      if (status === 'ready' || status === 'failed') {
+        if (!editing) return load(pid);
+        for (const list of [saved, draft]) { const x = list.find(y => y.id === stepId); if (x) x.media_status = status; }
+        if (status === 'failed') setStatus(failedMsg, true);
+        return render();
+      }
+      if (out && out.busy && attempt < 20) setTimeout(() => runConversion(pid, stepId, attempt + 1), 15000);
+    }
+    const failedMsg = L('Un video non si è potuto convertire: elimina quel passaggio e aggiungi di nuovo il video, oppure scegline un altro.', 'A video could not be converted: delete that step and add the video again, or choose another one.');
     function begin() { if (!editing) { draft = saved.map(s => ({ ...s })); renumber(); baseline = snapshot(draft); editing = true; render(); } }
     function reset() {
       editing = false; draft = saved.map(s => ({ ...s })); renumber(); baseline = snapshot(draft);
@@ -169,13 +241,15 @@
             Object.assign(step, { media_type: 'photo', file: jpeg, ext: 'jpg' });
           } else if (file.type === 'video/mp4' || file.type === 'video/quicktime' || /\.(mp4|mov)$/i.test(file.name || '')) {
             if (file.size > MAX_VIDEO_BYTES) { setStatus(L('Video troppo grande: massimo 50 MB.', 'Video too large: up to 50 MB.'), true); continue; }
-            let info;
-            try { info = await probe(file); } catch (e) {
-              setStatus(unreadableVideo(e && e.message), true); continue;
+            // Round 79: the length comes from the file; playback is only a fallback.
+            let duration = null;
+            try { duration = await readDuration(file); } catch (_) { duration = null; }
+            if (!(duration > 0)) {
+              try { duration = (await probe(file)).duration; } catch (e) { setStatus(unreadableVideo(e && e.message), true); continue; }
             }
-            if (!info || !(info.duration > 0) || info.duration > MAX_VIDEO_SECONDS + 0.5) { setStatus(L('Video troppo lungo: massimo 60 secondi.', 'Video too long: up to 60 seconds.'), true); continue; }
+            if (!(duration > 0) || duration > MAX_VIDEO_SECONDS + 0.5) { setStatus(L('Video troppo lungo: massimo 60 secondi.', 'Video too long: up to 60 seconds.'), true); continue; }
             const ext = file.type === 'video/quicktime' || /\.mov$/i.test(file.name || '') ? 'mov' : 'mp4';
-            Object.assign(step, { media_type: 'video', file, ext, poster: info.poster || null, duration: info.duration });
+            Object.assign(step, { media_type: 'video', file, ext, poster: null, duration });
           } else {
             setStatus(L('Formato non supportato: foto, oppure video MP4/MOV.', 'Unsupported format: a photo, or an MP4/MOV video.'), true); continue;
           }
@@ -234,19 +308,16 @@
           if (!data || data.length !== 1) throw new Error(t('Modifica non consentita.', 'Update not permitted.'));
         }
         for (const s of rows.filter(x => x._new)) {
-          const media = `${pid}/${s.id}.${s.ext}`, poster = s.media_type === 'video' && s.poster ? `${pid}/${s.id}-poster.jpg` : null;
+          // Round 79: a video is uploaded as its original; the server writes {step}.mp4 and the poster.
+          const video = s.media_type === 'video';
+          const media = video ? `${pid}/${s.id}-source.${s.ext}` : `${pid}/${s.id}.${s.ext}`, poster = null;
           const contentType = s.media_type === 'photo' ? 'image/jpeg' : (s.ext === 'mov' ? 'video/quicktime' : 'video/mp4');
           const up = await sb.storage.from(BUCKET).upload(media, s.file, { contentType, upsert: false });
           if (up.error) throw new Error(t('Caricamento non riuscito: ', 'Upload failed: ') + up.error.message);
           const uploaded = [media];
           try {
-            if (poster) {
-              const pu = await sb.storage.from(BUCKET).upload(poster, s.poster, { contentType: 'image/jpeg', upsert: false });
-              if (pu.error) throw new Error(t('Caricamento non riuscito: ', 'Upload failed: ') + pu.error.message);
-              uploaded.push(poster);
-            }
             const { data, error } = await sb.from('property_entry_steps').insert({ id: s.id, property_id: pid, room_id: s.room_id || null, position: s._ord, media_type: s.media_type,
-              media_path: media, poster_path: poster, caption_it: s.caption_it || null, caption_en: s.caption_en || null }).select('id');
+              media_path: video ? `${pid}/${s.id}.mp4` : media, poster_path: poster, source_path: video ? media : null, caption_it: s.caption_it || null, caption_en: s.caption_en || null }).select('id');
             if (error) throw new Error(/limit/.test(error.message) ? t('Limite di passaggi raggiunto.', 'Step limit reached.') : error.message);
             if (!data || data.length !== 1) throw new Error(t('Salvataggio non consentito.', 'Save not permitted.'));
           } catch (e) {
@@ -275,6 +346,8 @@
       if (s.media_type === 'video') media.append(elx('span', { style: 'position:absolute;right:4px;bottom:2px;color:#fff;text-shadow:0 0 3px #000;font-size:0.8rem;' }, '▶'));
       card.append(media);
       const body = elx('div', { style: 'flex:1;min-width:0;' });
+      if (s.media_status === 'processing') body.append(elx('div', { 'data-step-state': 'processing', style: 'font-size:0.78rem;color:var(--ink-soft);margin-bottom:4px;' }, t('⏳ Video in preparazione (fino a un minuto). Gli ospiti lo vedranno appena pronto.', '⏳ Preparing the video (up to a minute). Guests will see it when it is ready.')));
+      if (s.media_status === 'failed') body.append(elx('div', { 'data-step-state': 'failed', style: 'font-size:0.78rem;color:#b03939;margin-bottom:4px;' }, t('⚠️ Video non convertito: gli ospiti non lo vedono. Elimina questo passaggio e aggiungi di nuovo il video, oppure scegline un altro.', '⚠️ The video could not be converted, so guests do not see it. Delete this step and add the video again, or choose another one.')));
       const capIt = elx('input', { type: 'text', maxlength: String(MAX_CAPTION), 'data-caption': 'it', 'data-i18n-skip': true, translate: 'no', placeholder: 'IT — es. Il cancello verde: spingi forte', 'aria-label': t('Didascalia in italiano', 'Italian caption'), class: 'form-input', style: 'width:100%;margin-bottom:4px;' });
       const capEn = elx('input', { type: 'text', maxlength: String(MAX_CAPTION), 'data-caption': 'en', 'data-i18n-skip': true, translate: 'no', placeholder: 'EN — e.g. The green gate: push hard', 'aria-label': t('Didascalia in inglese', 'English caption'), class: 'form-input', style: 'width:100%;' });
       capIt.value = s.caption_it || ''; capEn.value = s.caption_en || '';
@@ -369,7 +442,8 @@
       shown.forEach((s, i) => {
         const li = elx('li', { 'data-preview-step': true, style: 'margin-bottom:14px;' });
         li.append(elx('div', { style: 'font-weight:700;margin-bottom:4px;' }, String(i + 1)));
-        if (s.media_type === 'video' && s._video) li.append(elx('video', { src: s._video, poster: s._url || false, controls: true, playsinline: true, preload: 'none', style: 'width:100%;border-radius:10px;background:#000;' }));
+        if (s.media_type === 'video' && s.media_status && s.media_status !== 'ready') li.append(elx('div', { 'data-preview-pending': s.media_status, class: 'form-hint' }, s.media_status === 'failed' ? t('Video non convertito: gli ospiti non lo vedono.', 'Video not converted: guests do not see it.') : t('Video in preparazione: gli ospiti lo vedranno appena pronto.', 'Video being prepared: guests will see it when it is ready.')));
+        else if (s.media_type === 'video' && s._video) li.append(elx('video', { src: s._video, poster: s._url || false, controls: true, playsinline: true, preload: 'none', style: 'width:100%;border-radius:10px;background:#000;' }));
         else if (s._url) li.append(elx('img', { src: s._url, alt: '', loading: 'lazy', style: 'width:100%;border-radius:10px;' }));
         const cap = (it() ? (s.caption_it || s.caption_en) : (s.caption_en || s.caption_it)) || '';
         li.append(elx('div', { 'data-i18n-skip': true, translate: 'no', style: 'margin-top:6px;' }, cap));
@@ -385,7 +459,7 @@
     }
     render();
     return { load, begin, reset, dirty, pending, save, afterSave, addFiles, move, remove, setRoom, setCaption, preview, render, loadedFor: () => loadedFor,
-      _state: () => ({ editing, draft: ordered(draft).map(s => ({ id: s.id, room_id: s.room_id || null, media_type: s.media_type, ord: s._ord, caption_it: s.caption_it, caption_en: s.caption_en, isNew: !!s._new })), loadedFor }) };
+      _state: () => ({ editing, draft: ordered(draft).map(s => ({ id: s.id, room_id: s.room_id || null, media_type: s.media_type, ord: s._ord, caption_it: s.caption_it, caption_en: s.caption_en, isNew: !!s._new, media_status: s.media_status || null })), loadedFor }) };
   }
-  root.HostEntrySteps = { create, unreadableVideo, reencodePhoto, probeVideo, MAX_SHARED, MAX_ROOM, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS };
+  root.HostEntrySteps = { create, unreadableVideo, mp4Duration, reencodePhoto, probeVideo, MAX_SHARED, MAX_ROOM, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS };
 })(typeof window !== 'undefined' ? window : globalThis);

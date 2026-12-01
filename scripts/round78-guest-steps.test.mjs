@@ -20,7 +20,10 @@ const st = (n, room, pos, type = 'photo', extra = {}) => ({ id: `cccccccc-0000-4
   media_path: `${pid}/cccccccc-0000-4000-8000-00000000000${n}.${type === 'video' ? 'mp4' : 'jpg'}`,
   poster_path: type === 'video' ? `${pid}/cccccccc-0000-4000-8000-00000000000${n}-poster.jpg` : null,
   caption_it: `IT ${n} <b>x</b>`, caption_en: `EN ${n}`, ...extra });
-const STEPS = [st(2, null, 2), st(1, null, 1), st(3, roomA, 1, 'video'), st(4, roomB, 1)];
+// Round 79: a video still converting and one that failed are never signed, counted or described.
+const STEPS = [st(2, null, 2), st(1, null, 1), st(3, roomA, 1, 'video'), st(4, roomB, 1),
+  st(5, null, 3, 'video', { media_status: 'processing', caption_en: 'EN PROCESSING' }), st(6, roomA, 2, 'video', { media_status: 'failed', caption_en: 'EN FAILED' })].map(s => ({ media_status: 'ready', ...s }));
+const byStatus = (params, rows) => params.get('media_status') ? rows.filter(s => 'eq.' + s.media_status === params.get('media_status')) : rows; // as PostgREST
 const room = { id: roomA, property_id: pid, deleted_at: null, name: 'Fictional Blue', beds: 2, door_code: 'DOOR-A' };
 const reservation = { id: 'fictional-reservation', property_id: pid, booking_code: booking, is_test: false, deleted_at: null, status: 'active',
   entry_type: 'reservation', room_id: roomA, checkin_date: '2099-01-01', checkout_date: '2099-01-02' };
@@ -53,7 +56,7 @@ async function run(o = {}) {
     if (path === 'api_usage') return response([]);
     if (path === 'rpc/get_entry_access_booking_snapshot') return response(state);
     if (path === 'properties') return response([prop]);
-    if (path === 'property_entry_steps') { assert.equal(u.searchParams.get('property_id'), `eq.${o.tokenProperty || pid}`, 'steps read is scoped to the token property'); return response(STEPS); }
+    if (path === 'property_entry_steps') { assert.equal(u.searchParams.get('property_id'), `eq.${o.tokenProperty || pid}`, 'steps read is scoped to the token property'); assert.equal(u.searchParams.get('media_status'), 'eq.ready', 'Round 79: only converted steps'); return response(byStatus(u.searchParams, STEPS)); }
     if (path === 'ota_reservations' && u.searchParams.get('select') === 'id,status,deleted_at') return response([]);
     if (path === 'checkins') return response([{ id: 'fictional-checkin', property_id: pid, booking_code: booking, is_test: false, room_id: null, departure_date: '2099-01-02' }]);
     if (path === 'ota_reservations') return response([reservation]);
@@ -81,6 +84,7 @@ await ok('released: shared steps in order, then the resolved room; room B never;
   const sign = calls.find(c => c.sign); assert.equal(sign.sign, '/storage/v1/object/sign/entry-media'); assert.equal(sign.body.expiresIn, 3600);
   assert.ok(!sign.body.paths.some(p => p.includes('00000000004')), "room B's file is not even signed");
   assert.equal(body.entry_steps_count, undefined);
+  assert.ok(!/PROCESSING|FAILED|00000000005|00000000006/.test(JSON.stringify(body)) && !sign.body.paths.some(p => /0000000000[56]/.test(p)), 'Round 79: no processing/failed step, not even signed');
 });
 
 await ok('not released (check-in incomplete, Round 66 ON): count only — no URL, no caption, nothing signed', async () => {

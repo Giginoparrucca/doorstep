@@ -17,7 +17,10 @@ const roomA = 'aaaaaaaa-0000-4000-8000-00000000000a', roomB = 'bbbbbbbb-0000-400
 const STEPS = [
   { room_id: null, position: 1, media_type: 'photo', caption_it: 'CAP-SHARED-IT cancello verde', caption_en: 'CAP-SHARED-EN green gate', media_path: 'PATH-NEVER-SENT' },
   { room_id: roomA, position: 1, media_type: 'video', caption_it: 'CAP-ROOM-A porta blu', caption_en: null },
-  { room_id: roomB, position: 1, media_type: 'photo', caption_it: 'CAP-ROOM-B-NEVER', caption_en: 'CAP-ROOM-B-NEVER' }];
+  { room_id: roomB, position: 1, media_type: 'photo', caption_it: 'CAP-ROOM-B-NEVER', caption_en: 'CAP-ROOM-B-NEVER' },
+  // Round 79: not converted yet / failed: never described to the assistant.
+  { room_id: null, position: 2, media_type: 'video', media_status: 'processing', caption_it: 'CAP-PROCESSING-NEVER', caption_en: null },
+  { room_id: roomA, position: 2, media_type: 'video', media_status: 'failed', caption_it: 'CAP-FAILED-NEVER', caption_en: null }];
 async function run(options = {}) {
   const property = { id: pid, name: 'Fictional rental', city: 'Fictional town', deleted_at: null,
     entry_checkin_required: true, keybox_code: 'PRIVATE-FIXED', access_method: 'PRIVATE-ACCESS',
@@ -50,7 +53,7 @@ async function run(options = {}) {
       if (options.rpcFailure) return new Response('unavailable', { status: 503 });
       return Response.json(options.noRoster ? null : state);
     }
-    if (url.includes('/property_entry_steps?')) { assert.ok(url.includes('property_id=eq.' + pid)); return Response.json(STEPS); }
+    if (url.includes('/property_entry_steps?')) { assert.ok(url.includes('property_id=eq.' + pid)); assert.ok(url.includes('media_status=eq.ready'), 'Round 79: only converted steps'); return Response.json(STEPS.filter(s => (s.media_status || 'ready') === 'ready')); }
     if (url.includes('/checkins?') || url.includes('/ota_reservations?') || url.includes('/recommendations?') || url.includes('/rules?')) {
       assert.ok(url.includes('property_id=eq.' + pid));
     }
@@ -84,6 +87,7 @@ try {
     assert.match(p, /CAP-SHARED-IT cancello verde/); assert.match(p, /CAP-ROOM-A porta blu/);
     assert.ok(!/CAP-ROOM-B-NEVER/.test(p), "another room's caption never reaches the model");
     assert.ok(!/PATH-NEVER-SENT|entry-media|token=/.test(p), 'no media path or URL');
+    assert.ok(!/CAP-PROCESSING-NEVER|CAP-FAILED-NEVER/.test(p), "Round 79: a video not converted (processing/failed) is never described");
     assert.match(p, /"checkin_steps":\[\{"step":1,"media":"photo"/); }
   // Released, no room: shared only.
   { const { upstream } = await run({ released: true }); const p = upstream.system[1].text;

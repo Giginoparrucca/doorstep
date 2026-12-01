@@ -15,7 +15,9 @@ Newest entries at the top of each section.
 - **Why it spoke of iPhone:** there was one message for every unreadable video, written for iPhone HEVC files. Now it says what went wrong (the browser cannot open it, it did not load in time, or its length cannot be read, with a short code) and gives advice for the phone in use: iPhone → «Most Compatible» format; Android → «Choose from gallery», then turn off «High efficiency video»; other → MP4 or a photo.
 - **More Android videos accepted:** Chrome on Android reports some phone recordings as having no length («Infinity») until it jumps to the end. The reader now does that jump and reads the real length; the 60-second limit still applies. The hidden reader is also attached to the page while it works (some Android browsers load media only then) and removed afterwards.
 - **Tests:** `round78-host-steps-browser` (20 checks at 390/1280): the message follows a language switch; iPhone/Android/other advice; unknown reasons reported as `decode`; the real reader with the Android «Infinity» behaviour reproduced finds the true length and leaves no element behind.
-- **Status:** PR pending.
+- **Gate:** local `npm run test:all` **PASS 175 / FAIL 1 / SKIP 0** (the failure is the named container-only `share-browser`); CI `regression` green.
+- **Shipped:** PR #367 merged as `03ca910`. Production `host-entry-steps.js` is identical to main. `npm run test:live` **PASS 4 / FAIL 0 / SKIP 5** (iReservation probe off, two service-key probes, rate-limit probe, schema drift).
+- **Next:** Daniele retries the same video on his Android phone; if it still fails, the message's code (decode / timeout / duration) says why.
 
 ### Demo environment retired (Claude, 1 December 2026)
 

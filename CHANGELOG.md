@@ -11,6 +11,13 @@ Newest entries at the top of each section.
 
 **Confirmed by Daniele on 1 December 2026** («Alerts on email. … Only then you can start round 80», conditions met the same day). Specification: `PLAN_round80_ai_model_resilience.md`. The phase table is in **Current round — in-flight**.
 
+- **Phase 1 — one setting and the backup:** `lib/ai-models.mjs` holds the models and the settings each accepts: primary `claude-sonnet-5-5` (`thinking: between_tools`), backup `claude-opus-5-5` (`effort: low`; its thinking cannot be disabled). Vercel `AI_MODEL_PRIMARY` / `AI_MODEL_BACKUP` may name another profiled model (other values ignored, logged). `callClaude()` sends to the primary and, on 404 / a 400 about the model / 429 / 5xx / 529 / no answer, once to the backup; request errors (bad image, 401) are not retried; decided on the status, so chat streaming still streams. Scan, chat and tax reader use it; `api/` names no model and makes no direct Anthropic call. `api/_ai-events.js`: one `ai_model_events` row per event; email to the `admin_users` addresses (read at send time, never logged), at most once per kind + model + reason per 24 h.
+- **Phase 2 — daily check:** `api/_ai-health.js` runs in the daily cron (`/api/ical-sync`, 04:00 UTC, before the calendar sync, capped at 25 s; `maxDuration` 120): `pingModel` (a few tokens, no guest data) per model → `check_ok` / `check_failed`; an announced retirement date within 60 days → `retirement_soon` (none announced for the current models); events older than 90 days deleted.
+- **Phase 3 — admin box:** Ops → «AI models»: main and backup model, retirement dates, the latest events, «Send a test alert email» (journalled before sending; audit whitelist + `ai_models_(read|test_alert)`). IT/EN dictionary entries (`admin-i18n-dict.js?v=2`).
+- **Tests:** `round80-ai-models` (settings per model, env override, backup reasons, one retry, streaming, alert throttle, no address logged, daily check ok/failed, retirement window, purge, cron wiring, admin read/test alert), `round80-ai-events-db` (PGlite: service role only, constraints), `round80-admin-ai-browser` (390/1440 × IT/EN), `claude-models` guard, `scan-document` retired-primary case. First CI run failed on two of these new checks (the dictionary version pin; the daily check calling Anthropic directly — moved into `pingModel`); fixed. CI `regression` **PASS 183 / FAIL 0 / SKIP 0**. Local `npm run test:all` before the fix: PASS 180 / FAIL 3 (the same two + the named container-only `share-browser`).
+- **Production:** Daniele said «Ready» and approved; migration applied. Verified: RLS on, no anon/authenticated access, service role INSERT yes / UPDATE no, audit whitelist includes the new actions; schema-drift lookup **52/52** with `round80_ai_model_events`. PR #371 merged as `0f68dce`; production `admin-ai-models.js`, `admin.html`, `admin-i18n-dict.js` identical to main; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
+- **Next — needs Daniele:** Ops → AI models → «Send a test alert email», and confirm the email arrives.
+
 ### Hotfix — retired AI model broke the document scan, chat and tax reader (Claude, 1 December 2026)
 
 **Reported by Daniele** (screenshot, guest check-in): «model: claude-sonnet-4-5 was not found. It was retired on 2026-11-30». The same model ran the guest document scan, the guest chat assistant and the host tax-rule reader, so all three failed from 30 Nov; guests could still check in by typing their details.
@@ -1824,9 +1831,9 @@ Daniele confirmed on 1 December 2026 (alerts by email). Specification: `PLAN_rou
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — One setting and the backup | in-progress — Claude Opus 5.5 | `lib/ai-models.mjs`, one helper for scan/chat/tax reader, events table, backup email; production migration verified. |
-| 2 — Daily check and warnings | pending | Daily cron check, retirement dates, 60-day warning, 90-day purge. |
-| 3 — Tests and close | pending | Full suite, CI, live checks, a test alert email to Daniele. |
+| 1 — One setting and the backup | shipped — PR #371 (`0f68dce`) — Claude Opus 5.5 | `lib/ai-models.mjs` (profiles, `callClaude`), scan/chat/tax reader through it, `ai_model_events`, backup email; migration `round80_ai_model_events` applied and verified, schema-drift lookup 52/52. |
+| 2 — Daily check and warnings | shipped — PR #371 (`0f68dce`) — Claude Opus 5.5 | `api/_ai-health.js` in the daily cron (before the calendar sync, capped 25 s), `pingModel`, 60-day retirement warning, 90-day purge. |
+| 3 — Tests and close | **partial** — PR #371 — Claude Opus 5.5: full suite, CI, live checks, Ops «AI models» box. **Test alert email pending — needs Daniele** (Ops → AI models → «Send a test alert email»). | Full suite, CI, live checks, test email. |
 
 ### Previous round — Round 79 (closed, 1 December 2026)
 

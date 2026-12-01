@@ -1,5 +1,7 @@
 import '../lib/log-scrub.mjs'; // Round 67 Phase 6 — every log line is scrubbed (load first)
 import { supabaseAuthHeaders } from './_supabase-auth.js';
+import { callClaude } from '../lib/ai-models.mjs';
+import { onAiBackup } from './_ai-events.js';
 import { rejectInvalidEnvironment, SUPABASE_URL } from './_environment.js';
 import { buildServerChatContext, selectChatMessages } from './_chat-context.js';
 // api/chat.js — WelcomeBnB chat endpoint
@@ -234,14 +236,13 @@ ${propertyContext || 'No property data available.'}${stayCtx}${weatherCtx}${serv
     }
   }
 
+  // Round 80: the model and its settings (thinking off on the Sonnet, low effort
+  // on the backup) come from lib/ai-models.mjs; the web search tool gets the
+  // version that model accepts. Notes a model writes between searches arrive as
+  // thinking blocks, which the stream ignores.
   const requestBody = {
-    // claude-sonnet-4-5 was retired on 30 Nov 2026. Current Sonnet with thinking
-    // off (between_tools: the model answers directly, as before; short notes it
-    // writes between searches arrive as thinking blocks, which the stream ignores).
-    model: 'claude-sonnet-5-5',
     max_tokens: 2048,
-    thinking: { type: 'between_tools' },
-    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }],
+    tools: [{ type: 'web_search', name: 'web_search', max_uses: 3 }],
     system: [
       { type: 'text', text: stableSystemBlock, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: variableSystemBlock },
@@ -251,15 +252,10 @@ ${propertyContext || 'No property data available.'}${stayCtx}${weatherCtx}${serv
   };
 
   try {
-    let upstream = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify(requestBody),
-    });
+    // Round 80: primary model, or the backup when the primary is retired or
+    // unavailable — decided on the HTTP status, before anything is streamed.
+    const ask = () => callClaude({ apiKey: process.env.ANTHROPIC_API_KEY, base: requestBody, onBackup: onAiBackup });
+    let upstream = (await ask()).response;
 
     // If the provider account disables search, preserve basic guest assistance
     // while explicitly withdrawing live verification in the model context.
@@ -268,11 +264,7 @@ ${propertyContext || 'No property data available.'}${stayCtx}${weatherCtx}${serv
       if (/web.?search/i.test(detail)) {
         delete requestBody.tools;
         requestBody.system[1].text += '\nLIVE SEARCH UNAVAILABLE: Do not claim verification. For place questions say live checks are unavailable, use attributed host facts and include Google Maps links.';
-        upstream = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify(requestBody),
-        });
+        upstream = (await ask()).response;
       }
     }
 

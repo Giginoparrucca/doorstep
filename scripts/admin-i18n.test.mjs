@@ -34,6 +34,6 @@ for (const [en, it] of dict) assert.equal((en.match(/\{\w+\}/g) || []).sort().jo
 assert.ok(dict.length > 700);
 // Wiring.
 const html = read('admin.html');
-assert.match(html, /<script src="\/admin-i18n-dict\.js\?v=1"><\/script>\n<script src="\/admin-i18n\.js\?v=1"><\/script>/);
+assert.match(html, /<script src="\/admin-i18n-dict\.js\?v=\d+"><\/script>\n<script src="\/admin-i18n\.js\?v=1"><\/script>/); // dictionary version bumps when phrases are added
 assert.match(html, /id="adminLangToggle"[^>]*data-i18n-skip/); assert.match(html, /<span class="top-bar-brand" data-i18n-skip>/);
 console.log(`PASS admin i18n engine: ${dict.length} dictionary entries, Italian default, exact/pattern/composite translation both ways, specific patterns first, one-way entries, month names, whitespace kept, data untouched, consistent dictionary, wiring`);

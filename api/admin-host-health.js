@@ -21,6 +21,7 @@ import { handleContactsAction } from './_admin-contacts.js';
 import { take } from './_rate-limit.js';
 import { auditFirst, auditAfter, recordAdminEvent, AUDIT_UNAVAILABLE } from './_admin-audit.js';
 import { sendHostEmail, hostAccountEmail } from './_notify-host.js';
+import { handleAiModelsAction } from './_ai-events.js';
 
 const require = createRequire(import.meta.url);
 const HostHealth = require('../lib/host-health.js');
@@ -334,6 +335,14 @@ export default async function handler(req, res, deps = {}) {
       let out;
       try { out = await handleAccountAction(action, body, { actor: gate.user.email || gate.user.id, deps: accountDeps(deps) }); }
       catch (e) { await audit.after({ ...ev, outcome: 'error' }); throw e; }
+      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(out.audit || {}) } });
+      return res.status(out.status).json(out.body);
+    }
+    // Round 80 — «AI models» box: status (read) and a test alert email (journalled before it runs).
+    if (action === 'ai_models_read' || action === 'ai_models_test_alert') {
+      const ev = { ...who, action, targetTable: 'ai_model_events' };
+      if (action === 'ai_models_test_alert' && !(await audit.first(ev))) return res.status(AUDIT_UNAVAILABLE.status).json(AUDIT_UNAVAILABLE.body);
+      const out = await handleAiModelsAction(action, { get: path => sbGet(path, deps), sendEmail: deps.sendEmail });
       await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(out.audit || {}) } });
       return res.status(out.status).json(out.body);
     }

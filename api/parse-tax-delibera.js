@@ -25,14 +25,14 @@ import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY } from './_en
 //     recognise is forwarded, and every numeric field is clamped.
 
 import { applyCors } from './_cors.js';
+import { callClaude } from '../lib/ai-models.mjs';
+import { onAiBackup } from './_ai-events.js';
 
 
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const MAX_BODY_BYTES     = 40 * 1024;
 const HOURLY_LIMIT       = 10;
-// claude-sonnet-4-5 was retired on 30 Nov 2026; current Sonnet, thinking off.
-const CLAUDE_MODEL       = 'claude-sonnet-5-5';
 const CLAUDE_MAX_TOKENS  = 1400;
 
 export default async function handler(req, res) {
@@ -129,20 +129,11 @@ Reply language for labels and source_note: ${langIT ? 'Italian' : 'English'}.`;
   let anthropicJson;
   let inputTokens = 0, outputTokens = 0;
   try {
-    const upstream = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: CLAUDE_MODEL,
-        max_tokens: CLAUDE_MAX_TOKENS,
-        thinking: { type: 'between_tools' },
-        system,
-        messages: [{ role: 'user', content: userPrompt }],
-      }),
+    // Round 80: model + settings from lib/ai-models.mjs, backup on failure.
+    const { response: upstream } = await callClaude({
+      apiKey: process.env.ANTHROPIC_API_KEY,
+      base: { max_tokens: CLAUDE_MAX_TOKENS, system, messages: [{ role: 'user', content: userPrompt }] },
+      onBackup: onAiBackup,
     });
     if (!upstream.ok) {
       const errText = await upstream.text().catch(() => '');

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fetchPublicIcal, feedErrorCode } from './_safe-ical-fetch.js';
 import { ownerBillingState, readOnlyBody } from './_billing.js';
+import { runAiModelCheck } from './_ai-health.js';
 const CalendarRoundtrip = createRequire(import.meta.url)('../lib/calendar-roundtrip.js');
 // api/ical-sync.js — Round 26 iCal calendar sync (with Round 32.5 cron mode).
 //
@@ -119,6 +120,10 @@ export default async function handler(req, res) {
   // CRON mode — Vercel cron sends the CRON_SECRET as the Bearer token.
   if (CRON_SECRET && token === CRON_SECRET) {
     if (!SERVICE_KEY) return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY not set' });
+    // Round 80 Phase 2: the daily AI model check rides this daily cron. Capped
+    // at 25 s; a failure or a slow answer never stops the calendar sync.
+    try { await Promise.race([runAiModelCheck(), new Promise(r => setTimeout(r, 25000))]); }
+    catch (e) { console.warn('[ai-models] daily check error:', e && e.message); }
     return await handleCronSync(res);
   }
 

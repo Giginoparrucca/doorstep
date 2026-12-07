@@ -7,6 +7,10 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 81 — Umbria Turismatica: clearer instructions, empty-day check, monthly reminder (Claude, from 7 December 2026)
+
+**Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round81_umbria_turismatica.md`. The phase table is in **Current round — in-flight**.
+
 ### Round 80 — AI model resilience: one setting, a backup model, a daily check (Claude, from 1 December 2026)
 
 **Confirmed by Daniele on 1 December 2026** («Alerts on email. … Only then you can start round 80», conditions met the same day). Specification: `PLAN_round80_ai_model_resilience.md`. The phase table is in **Current round — in-flight**.
@@ -1824,6 +1828,19 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 81 — Umbria Turismatica: clearer instructions, empty-day check, monthly reminder**
+
+Daniele confirmed on 7 December 2026. Specification: `PLAN_round81_umbria_turismatica.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Umbria instructions | in-progress — Claude Opus 5.5 | Dialog steps IT/EN (format `umbria` only), Compliance Guide from the shared region data; other formats unchanged. |
+| 2 — Days with no arrivals or departures | in-progress — Claude Opus 5.5 (official sources being read) | Official rule followed and locked, or output kept + open question recorded + dialog line. |
+| 3 — Old «Riepilogo Mensile (C/59)» card | pending | Hidden for ross/puglia/umbria/trentino, kept elsewhere, updated on property switch. |
+| 4 — Monthly reminder email | pending | 1st of the month, Umbria, last-month activity, once per month (`turismatica_reminders`), host language, counts-only logs. |
+
+### Previous round — Round 80 (closed, 1 December 2026)
 
 **Round 80 — AI model resilience: one setting, a backup model, a daily check**
 

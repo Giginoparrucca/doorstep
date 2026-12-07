@@ -2569,8 +2569,8 @@ observePageToolbarHeader();
 <script src="/host-unsaved-changes.js?v=59.1"></script>
 <script src="/host-property-editor.js?v=59.1"></script>
 <script src="/host-entry-steps.js?v=4"></script>
-<script src="/lib/regional-exports.js?v=79"></script>
-<script src="/host-regional-exports.js?v=79"></script>
+<script src="/lib/regional-exports.js?v=81"></script>
+<script src="/host-regional-exports.js?v=81"></script>
 <script>
 /* ══════════════════════════════════════
    SUPABASE CONNECTION
@@ -11026,6 +11026,8 @@ function _complianceStatsExtras(lang) {
     if (cfg && cfg.system && cfg.portal) {
       const openLabel = h('link_region_open').replace('{system}', _htmlEsc(cfg.system));
       inner = `${_htmlEsc(region)}: ${_htmlEsc(cfg.system)} — <a href="${_normalizeHostPortalUrl(cfg.portal)}" target="_blank" rel="noopener">${_htmlEsc(openLabel)} ↗</a>`;
+      // Round 81 — region guidance from the shared region data (lib/regional-exports.js).
+      if (cfg.guide) inner += `<br><span data-region-guide>${_htmlEsc(it ? cfg.guide.it : cfg.guide.en)}</span>`;
     } else if (cfg && cfg.note === 'alto_adige') {
       inner = `${_htmlEsc(region)}: ${_htmlEsc(h('export_region_note_alto_adige'))}`;
     } else if (cfg && cfg.note === 'toscana_provincial') {
@@ -11049,7 +11051,7 @@ function _complianceStatsExtras(lang) {
         <span style="color:var(--ink-soft);font-size:0.85em;">${_htmlEsc(it ? 'altre province' : 'other provinces')}: ${_htmlEsc(h('export_region_note_toscana_provincial'))}</span></li>`;
     }
     if (r.system && r.portal) {
-      return `<li><strong>${_htmlEsc(reg)}</strong>: ${_htmlEsc(r.system)} — <a href="${_normalizeHostPortalUrl(r.portal)}" target="_blank" rel="noopener">${_htmlEsc(it ? 'Apri' : 'Open')} ↗</a></li>`;
+      return `<li><strong>${_htmlEsc(reg)}</strong>: ${_htmlEsc(r.system)} — <a href="${_normalizeHostPortalUrl(r.portal)}" target="_blank" rel="noopener">${_htmlEsc(it ? 'Apri' : 'Open')} ↗</a>${r.guide ? ` <span style="color:var(--ink-soft);font-size:0.85em;" data-region-guide>${_htmlEsc(it ? r.guide.it : r.guide.en)}</span>` : ''}</li>`;
     }
     if (r.note === 'alto_adige') {
       return `<li><strong>${_htmlEsc(reg)}</strong>: <span style="color:var(--ink-soft);">${_htmlEsc(h('export_region_note_alto_adige'))}</span></li>`;

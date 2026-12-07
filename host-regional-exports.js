@@ -1,7 +1,9 @@
 // Region-aware download review. No uploads, filing-status writes or stored drafts.
 (function(){
 'use strict';
-window.HostRegionalExports={create};
+// Formats that produce a real regional import file (the others are reference summaries).
+const NATIVE_FORMATS=['ross','puglia','umbria','trentino'];
+window.HostRegionalExports={create,NATIVE_FORMATS};
 function create({root,context,comuneCode,allog,changeService=()=>{}}){
  const R=RegionalExports,E=R.esc;
  let dialog=null,model=null,activeProperty=null,busy=false,serviceSaving=false,epoch=0;
@@ -20,7 +22,7 @@ function create({root,context,comuneCode,allog,changeService=()=>{}}){
   const ctx=context(),cfg=config();if(activeProperty&&activeProperty!==ctx.propertyId)close();
   activeProperty=ctx.propertyId;
   if(!cfg){root.innerHTML='';return;}
-  const native=['ross','puglia','umbria','trentino'].includes(cfg.format);
+  const native=NATIVE_FORMATS.includes(cfg.format);
   // Round 61 Phase 1b — dynamic Puglia label follows the saved regional_service.
   //   spot_easy    → "SPOT Easy TXT"       (unchanged from Round 58)
   //   spot_online  → "SPOT Online XML"     (Round 61 XML)
@@ -217,6 +219,7 @@ function create({root,context,comuneCode,allog,changeService=()=>{}}){
   const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   status(model.format==='spot_online'?spotInstructions():text('File scaricato. Nessun dato inviato al portale.','File downloaded. Nothing was sent to the portal.'));
  }
- return {render,open,close};
+ // Round 81: does the current property's region produce a real import file?
+ return {render,open,close,isNative:()=>{const c=config();return !!c&&NATIVE_FORMATS.includes(c.format);}};
 }
 })();

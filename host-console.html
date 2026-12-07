@@ -2283,7 +2283,8 @@ tr:hover td { background: rgba(250,246,240,0.6); }
           <span class="host-portal-slot" data-portal-tile="axis.stats"></span>
         </div>
         <div class="export-axis-note" data-h="export_axis_stat_note"></div>
-        <div class="export-tile-h">
+        <!-- Round 81 — hidden by renderRegionalTile() when the region has a real import file (ross/puglia/umbria/trentino). -->
+        <div class="export-tile-h" id="c59SummaryTile">
           <div class="tile-body">
             <h3 data-h="export_monthly_summary">📊 Monthly Summary (C/59)</h3>
             <p data-h="export_monthly_summary_desc"></p>
@@ -13335,7 +13336,13 @@ function regionalExportController() {
   return _regionalExportController;
 }
 function renderRegionalTile() {
-  regionalExportController().render();
+  const controller = regionalExportController();
+  controller.render();
+  // Round 81 — the pre-Round-58 «Monthly Summary (C/59)» card duplicates the real
+  // regional file where one exists; keep it only for the other regions. Re-evaluated
+  // on every property load and Export render (both call this).
+  const c59 = document.getElementById('c59SummaryTile');
+  if (c59) c59.style.display = controller.isNative() ? 'none' : '';
 }
 function exportRegionalFile() {
   regionalExportController().open();
@@ -17252,6 +17259,9 @@ async function switchProperty(propId) {
   _setPropertyEditControls(false);
   renderPropertySwitcher();
   await loadPropertyData();
+  // Round 81 — the regional tile and the old C/59 card follow the new property's region at once
+  // (also when Export is already open).
+  if (typeof renderRegionalTile === 'function') renderRegionalTile();
   refreshChatBadge(); // Round 21.1: show this property's own unread state
   toast((h('switcher_switched') || 'Now managing') + ' ' + (target.name || ''));
   track('switch_property', { property_id: propId });

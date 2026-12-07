@@ -56,3 +56,9 @@ console.log('PASS regional exports: statistics-erased rows reported, never sent'
  if(!hc.includes("${r.guide ? ` <span style=\"color:var(--ink-soft);font-size:0.85em;\" data-region-guide>${_htmlEsc(it ? r.guide.it : r.guide.en)}</span>` : ''}"))throw new Error('All-regions guide not rendered');
  const others=Object.entries(require('../lib/regional-exports.js').regions).filter(([k,v])=>k!=='Umbria'&&v.guide);if(others.length)throw new Error('only Umbria has a guide this round');
  console.log('PASS Round 81: Umbria Compliance Guide text IT/EN from the shared region data, rendered in Your region and All regions');}
+// Round 81 — switching property repaints the regional tile (and the old C/59 card) at once.
+{const hc=fs.readFileSync(new URL('../host-console.html',import.meta.url),'utf8');const sw=hc.slice(hc.indexOf('async function switchProperty('),hc.indexOf('async function addProperty('));
+ if(!/await loadPropertyData\(\);[\s\S]{0,200}if \(typeof renderRegionalTile === 'function'\) renderRegionalTile\(\);/.test(sw))throw new Error('switchProperty must repaint the regional tile');
+ if(!/const c59 = document\.getElementById\('c59SummaryTile'\);\s*if \(c59\) c59\.style\.display = controller\.isNative\(\) \? 'none' : '';/.test(hc))throw new Error('C/59 card toggle');
+ if(!/id="c59SummaryTile"[\s\S]{0,400}onclick="exportISTAT\(\)"/.test(hc)||!/function exportISTAT\(/.test(hc))throw new Error('exportISTAT kept');
+ console.log('PASS Round 81: C/59 card toggled by the native-format check, repainted on property switch, exportISTAT kept');}

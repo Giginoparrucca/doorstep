@@ -35,6 +35,13 @@ try{for(const width of [390,1280])for(const lang of ['it','en']){
  await open('Campania','Napoli');assert.match(await page.locator('[data-mode-note]').textContent(),/API/);await review();d=await download();assert.match(d.name,/manual_entry_summary_.*\.csv$/);assert.ok(fs.readFileSync(d.file,'utf8').includes('reference_only_not_a_portal_import'));
  await open('Toscana','Firenze');await review();d=await download();assert.match(d.name,/ross1000_.*\.xml$/);
  await open('Toscana','Siena');await review();d=await download();assert.match(d.name,/manual_entry_summary_.*\.csv$/);
+ // Round 81 — the old «Monthly Summary (C/59)» card: hidden where the region has a real import file, visible elsewhere; re-evaluated on property switch.
+ await close();
+ for(const [region,city,hidden] of [['Umbria','Perugia',true],['Veneto','Venezia',true],['Puglia','Ostuni',true],['Trentino','Trento',true],['Campania','Napoli',false],['Umbria','Perugia',true],['Campania','Napoli',false],['',null,false]]){
+  const shown=await page.evaluate(({region,city})=>{propertyData={...propertyData,id:'p-'+region,region,city};propertyId='p-'+region;renderRegionalTile();const c=document.getElementById('c59SummaryTile');return getComputedStyle(c).display!=='none';},{region,city});
+  assert.equal(shown,!hidden,`C/59 card for ${region||'(no region)'}`);
+ }
+ await page.evaluate(()=>{propertyData={...propertyData,id:'p1'};propertyId='p1';});await open('Toscana','Siena');
  await page.screenshot({path:path.join(out,'regional-'+width+'-'+lang+'.png')});assert.ok(await page.evaluate(()=>{const d=document.querySelector('dialog').getBoundingClientRect();return d.left>=0&&d.right<=innerWidth&&document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1;}),'dialog/table do not overflow viewport');
  // A failed page must never silently produce a partial file; retry re-reads from zero.
  await close();await page.evaluate(()=>{window.fail=true;propertyData.region='Lombardia';renderRegionalTile();});await page.locator('[data-regional-open]').click();await page.locator('[data-load]').click();await page.waitForFunction(()=>document.querySelector('[data-status]').textContent.includes('Fixture read failed'));assert.equal(await page.locator('[data-confirm]').count(),0);await page.evaluate(()=>window.fail=false);await page.locator('[data-load]').click();await page.waitForSelector('[data-confirm]');

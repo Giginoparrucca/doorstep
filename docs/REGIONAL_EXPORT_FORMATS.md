@@ -92,7 +92,7 @@ No source settles the file shape, so the output is unchanged: the day's file hol
 the header, the totals and the provenance header line, with no provenance rows (no
 invented placeholder row). The Umbria dialog shows, when the period has such days:
 «Per i giorni senza arrivi né partenze il file contiene solo i totali. Se
-Turismatica lo rifiuta, inserisci quel giorno a mano sul portale e avvisaci.»
+Turismatica lo rifiuta, inserisci quel giorno a mano sul portale (tasto «nessun nuovo movimento») e avvisaci.»
 Resolve when a host reports Turismatica's answer to a totals-only file.
 
 Other rules confirmed by [20]: days are loaded one by one in date order («non è

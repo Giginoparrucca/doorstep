@@ -290,4 +290,8 @@ window.ADMIN_I18N_DICT = [
   ['No events yet. The daily check runs at 04:00 UTC.', 'Nessun evento. Il controllo giornaliero gira alle 04:00 UTC.'], ['Daily check OK', 'Controllo giornaliero OK'], ['Daily check failed', 'Controllo giornaliero fallito'],
   ['Backup model used', 'Modello di riserva usato'], ['Retirement announced', 'Ritiro annunciato'], ['Emailed', 'Inviata'], ['Sending…', 'Invio…'],
   ['Test email sent to the admin addresses:', 'Email di prova inviata agli indirizzi admin:'], ['The test email could not be sent.', 'Non è stato possibile inviare l’email di prova.'],
+  // 7 Dec 2026 — Round 81: Ops → Turismatica reminder.
+  ['Turismatica reminder (Umbria)', 'Promemoria Turismatica (Umbria)'], ['On the 1st of each month, hosts with guests in the previous month get an email: upload one file per day in date order and submit the month by the 5th.', 'Il 1° di ogni mese gli host con ospiti nel mese precedente ricevono un’email: caricare un file per giorno in ordine di data e fare la comunicazione mensile entro il 5.'],
+  ['Reminder status unavailable.', 'Stato del promemoria non disponibile.'], ['No properties in Umbria.', 'Nessuna proprietà in Umbria.'], ['Last reminder', 'Ultimo promemoria'], ['never', 'mai'], ['Send test', 'Invia prova'],
+  ['Test reminder sent to this property’s owner.', 'Promemoria di prova inviato al proprietario di questa struttura.'], ['The test reminder could not be sent.', 'Non è stato possibile inviare il promemoria di prova.'],
 ];

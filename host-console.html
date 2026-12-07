@@ -17080,6 +17080,15 @@ async function init() {
       window.history.replaceState({}, '', clean.toString());
       return;
     }
+    // Round 81 — monthly Turismatica reminder email: open Export on the right property.
+    if (notifyProp && openParam === 'export' && allProperties.some(p => p.id === notifyProp)) {
+      if (notifyProp !== propertyId) await switchProperty(notifyProp);
+      await showPanel('export');
+      const clean = new URL(window.location.href);
+      for (const key of ['notify_prop','open']) clean.searchParams.delete(key);
+      window.history.replaceState({}, '', clean.toString());
+      return;
+    }
     if (notifyProp && openParam === 'chat') {
       const owned = Array.isArray(allProperties) && allProperties.some(p => p.id === notifyProp);
       if (owned) {

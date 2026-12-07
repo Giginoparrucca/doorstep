@@ -22,6 +22,7 @@ import { take } from './_rate-limit.js';
 import { auditFirst, auditAfter, recordAdminEvent, AUDIT_UNAVAILABLE } from './_admin-audit.js';
 import { sendHostEmail, hostAccountEmail } from './_notify-host.js';
 import { handleAiModelsAction } from './_ai-events.js';
+import { handleTurismaticaAction } from './_turismatica-reminder.js';
 
 const require = createRequire(import.meta.url);
 const HostHealth = require('../lib/host-health.js');
@@ -343,6 +344,14 @@ export default async function handler(req, res, deps = {}) {
       const ev = { ...who, action, targetTable: 'ai_model_events' };
       if (action === 'ai_models_test_alert' && !(await audit.first(ev))) return res.status(AUDIT_UNAVAILABLE.status).json(AUDIT_UNAVAILABLE.body);
       const out = await handleAiModelsAction(action, { get: path => sbGet(path, deps), sendEmail: deps.sendEmail });
+      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(out.audit || {}) } });
+      return res.status(out.status).json(out.body);
+    }
+    // Round 81 — «Turismatica reminder» box: status (read) and a test send to one Umbria property (journalled before it runs).
+    if (action === 'turismatica_reminder_read' || action === 'turismatica_reminder_test') {
+      const ev = { ...who, action, targetTable: 'turismatica_reminders', ...(action === 'turismatica_reminder_test' && /^[0-9a-f-]{36}$/i.test(String(req.body?.property_id || '')) ? { targetId: req.body.property_id } : {}) };
+      if (action === 'turismatica_reminder_test' && !(await audit.first(ev))) return res.status(AUDIT_UNAVAILABLE.status).json(AUDIT_UNAVAILABLE.body);
+      const out = await handleTurismaticaAction(action, req.body || {}, { get: path => sbGet(path, deps), send: deps.sendEmail, ownerEmail: deps.ownerEmail });
       await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(out.audit || {}) } });
       return res.status(out.status).json(out.body);
     }

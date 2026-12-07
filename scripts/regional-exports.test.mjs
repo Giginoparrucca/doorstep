@@ -43,8 +43,22 @@ assert.equal(ps.files[0].content,A.buildBatch([guest({nights:3})]).lines[0],'ord
 const twoCH=R.generate(input({format:'umbria',rows:[guest({id:'chieti',residence_place:'Chieti'}),guest({id:'swiss',residence_country:'Switzerland'})]}));assert.deepEqual(twoCH.errors,[]);assert.ok(twoCH.files[0].content.includes('CHIETI'));assert.ok(twoCH.files[0].content.includes('SVIZZERA'));
 const summary=R.generate(input({format:'summary'}));assert.equal(summary.errors.length,0);assert.ok(summary.files[0].content.includes('reference_only_not_a_portal_import'));assert.ok(!/Sample|Guest|FICTIONAL/.test(summary.files[0].content));
 const zip=R.zip(u.files);fs.writeFileSync(path.join(dir,'daily.zip'),zip);execFileSync('python',['-c',`import zipfile,sys\nz=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert len(z.namelist())==4; assert z.read('01052026.txt').decode('ascii').splitlines()[11].startswith('MI   |MILANO')`,path.join(dir,'daily.zip')]);
-assert.ok(source.includes('/lib/regional-exports.js?v=79'));assert.ok(source.includes('/host-regional-exports.js?v=79'));assert.ok(!source.includes('a German\n  // citizen'));
+assert.ok(source.includes('/lib/regional-exports.js?v=81'));assert.ok(source.includes('/host-regional-exports.js?v=82'));assert.ok(!source.includes('a German\n  // citizen'));
 console.log('PASS all 21 region/province routes; current XML independently parsed; stable IDs, carry-over/group/privacy/residence/bounds/no guessing; exact Umbria columns/provenance/CRLF, STU names/header/plates, selected-period PS, explicit reference CSV and independent ZIP decode');
 // Round 76 Phase 3: after the 12-month statistics window the row cannot be sent in any format.
 for(const format of ['ross','ps']){const r=R.generate(input({format,rows:[guest({sex:null,citizenship:null,residence_country:null,residence_place:null,statistics_erased_at:'2027-06-01T00:00:00Z',identity_erased_at:'2027-06-01T00:00:00Z'})]}));assert.deepEqual(r.errors.map(e=>[e.field,e.code]),[['statistics','erased']],format+': statistics erased');assert.equal(r.files.length,0);}
 console.log('PASS regional exports: statistics-erased rows reported, never sent');
+// Round 81 — Umbria guidance for the Compliance Guide lives once, in the shared region data.
+{const g=require('../lib/regional-exports.js').regions.Umbria.guide;
+ if(!g||!/un file per giorno, in ordine di data/.test(g.it)||!/entro il 5 del mese successivo/.test(g.it)||!/one file per day, in date order/.test(g.en)||!/by the 5th of the following month/.test(g.en))throw new Error('Umbria guide text');
+ const hc=fs.readFileSync(new URL('../host-console.html',import.meta.url),'utf8');
+ if(!hc.includes("if (cfg.guide) inner += `<br><span data-region-guide>${_htmlEsc(it ? cfg.guide.it : cfg.guide.en)}</span>`;"))throw new Error('Your-region guide not rendered');
+ if(!hc.includes("${r.guide ? ` <span style=\"color:var(--ink-soft);font-size:0.85em;\" data-region-guide>${_htmlEsc(it ? r.guide.it : r.guide.en)}</span>` : ''}"))throw new Error('All-regions guide not rendered');
+ const others=Object.entries(require('../lib/regional-exports.js').regions).filter(([k,v])=>k!=='Umbria'&&v.guide);if(others.length)throw new Error('only Umbria has a guide this round');
+ console.log('PASS Round 81: Umbria Compliance Guide text IT/EN from the shared region data, rendered in Your region and All regions');}
+// Round 81 — switching property repaints the regional tile (and the old C/59 card) at once.
+{const hc=fs.readFileSync(new URL('../host-console.html',import.meta.url),'utf8');const sw=hc.slice(hc.indexOf('async function switchProperty('),hc.indexOf('async function addProperty('));
+ if(!/await loadPropertyData\(\);[\s\S]{0,200}if \(typeof renderRegionalTile === 'function'\) renderRegionalTile\(\);/.test(sw))throw new Error('switchProperty must repaint the regional tile');
+ if(!/const c59 = document\.getElementById\('c59SummaryTile'\);\s*if \(c59\) c59\.style\.display = controller\.isNative\(\) \? 'none' : '';/.test(hc))throw new Error('C/59 card toggle');
+ if(!/id="c59SummaryTile"[\s\S]{0,400}onclick="exportISTAT\(\)"/.test(hc)||!/function exportISTAT\(/.test(hc))throw new Error('exportISTAT kept');
+ console.log('PASS Round 81: C/59 card toggled by the native-format check, repainted on property switch, exportISTAT kept');}

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { fetchPublicIcal, feedErrorCode } from './_safe-ical-fetch.js';
 import { ownerBillingState, readOnlyBody } from './_billing.js';
 import { runAiModelCheck } from './_ai-health.js';
+import { runTurismaticaReminders } from './_turismatica-reminder.js';
 const CalendarRoundtrip = createRequire(import.meta.url)('../lib/calendar-roundtrip.js');
 // api/ical-sync.js — Round 26 iCal calendar sync (with Round 32.5 cron mode).
 //
@@ -124,6 +125,10 @@ export default async function handler(req, res) {
     // at 25 s; a failure or a slow answer never stops the calendar sync.
     try { await Promise.race([runAiModelCheck(), new Promise(r => setTimeout(r, 25000))]); }
     catch (e) { console.warn('[ai-models] daily check error:', e && e.message); }
+    // Round 81 Phase 4: monthly Turismatica reminder (Umbria), on the 1st (retries on the
+    // 2nd/3rd). Capped at 25 s; it never stops the calendar sync.
+    try { await Promise.race([runTurismaticaReminders(), new Promise(r => setTimeout(r, 25000))]); }
+    catch (e) { console.warn('[turismatica-reminder] error:', e && e.message); }
     return await handleCronSync(res);
   }
 

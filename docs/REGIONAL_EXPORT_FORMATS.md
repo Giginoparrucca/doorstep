@@ -69,6 +69,38 @@ its own TARGA codes, including the literal asterisk prefixes in the source table
 (e.g. *CH Switzerland versus CH Chieti). STU generates only days with movements;
 opening/closure changes remain a separate portal/APT operation.
 
+### Umbria — days with no arrivals or departures (open question, Round 81, 7 Dec 2026)
+
+Checked: the record layout [12] (`TracciatoFileC59_con_camere.pdf`), the TXT
+example on the Regione Umbria page [12], and the Turismatica «Mini-guida Movimento
+Ospiti» [20]. The operator manual on umbriadigitale.it [21] returned HTTP 503 twice
+and was not read.
+
+- The layout lists provenance rows only as «12 e successive» (line 12 onwards) and
+  says the file is produced «a chiusura di ogni giorno»; it does not say whether a
+  file may stop at line 11.
+- The example file (9 July 2015) has 19 provenance rows; there is no no-movement
+  example.
+- The mini-guide's upload checks require that «dalla riga 12 fino alla fine del file
+  tutte le righe siano compilate, senza righe vuote nel mezzo» and ignore rows with 0
+  arrivals and 0 departures. It does not describe a totals-only file. For such days
+  it offers a portal button instead: «nessun nuovo movimento», which confirms «la
+  situazione dell'ultimo giorno compilato (nessuno nuovo arrivo e nessuna nuova
+  partenza) per più giorni contemporaneamente».
+
+No source settles the file shape, so the output is unchanged: the day's file holds
+the header, the totals and the provenance header line, with no provenance rows (no
+invented placeholder row). The Umbria dialog shows, when the period has such days:
+«Per i giorni senza arrivi né partenze il file contiene solo i totali. Se
+Turismatica lo rifiuta, inserisci quel giorno a mano sul portale (tasto «nessun nuovo movimento») e avvisaci.»
+Resolve when a host reports Turismatica's answer to a totals-only file.
+
+Other rules confirmed by [20]: days are loaded one by one in date order («non è
+possibile caricare il movimento del giorno 02/02/2019 se prima non è stato inserito
+il movimento per il giorno 01/02/2019»); an upload replaces the day's data («causerà
+la loro cancellazione e la sostituzione»); the month is submitted «entro il 5 giorno
+del mese successivo»; every day of the month must be entered, closure days included.
+
 ## Sources
 
 1. GIES current XML v3 (18/03/2026), including endpoint/region list: https://www.ross1000.it/source/tracciato-xml.pdf ; vendor entry point: https://www.ross1000.it/it/tracciati.php
@@ -90,6 +122,8 @@ opening/closure changes remain a separate portal/APT operation.
 17. Official WebTur login/training page: https://servizistatistici.regione.fvg.it/webtur/jsp/wt/login_video.jsp ; login confirms digital identity access and separate file-loading video. No authenticated operator surface was accessed.
 18. Sicilia official FAQ: https://osservatorioturistico.regione.sicilia.it/public/info ; current document list https://osservatorioturistico.regione.sicilia.it/public/documents returned 0 documents; public API landing https://osservatorioturistico.regione.sicilia.it/webapi . No authenticated records or endpoints used.
 19. Campania official API procedure: https://www.regione.campania.it/assets/documents/modalita-operative-per-la-trasmissione-della-movimentazione-turistica-via-web-api-tramite-software-gestionali.pdf ; current public user-guide link returned 404. No verified standalone import format retrieved.
+20. Turismatica «Mini-guida Movimento Ospiti» (Regione Umbria), sections 2.1, 2.3, 2.6: https://www.regione.umbria.it/documents/18/17960646/Miniguida+Movimento+Ospiti/a57e3e42-6b25-4747-89b9-95764b95fb0e
+21. Turismatica operator manual (Umbria Digitale), section 5.3 «Inserimento tramite upload da file .txt»: https://www.umbriadigitale.it/sites/default/files/turismatica_-_manuale_operatore_struttura_ricettiva_4.pdf (HTTP 503 on 7 Dec 2026, not read)
 
 ## Round 61 SPOT Online (20 October 2026)
 

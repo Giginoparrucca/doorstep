@@ -7,6 +7,10 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Project permission rules (Claude, 7 December 2026)
+
+**Asked by Daniele** («can't I pre approve everything?» → «yes, add the rules»). New `.claude/settings.json` (`permissions.allow`): read-only and routine actions only — git, the test commands, `node scripts/…`, `gh api`, `curl` of the production site, Supabase reads (projects, migrations list, tables, advisors, logs) and Vercel reads (deployments, events, runtime logs/errors, protected preview fetch). **Not pre-approved on purpose:** production database changes (`apply_migration`), `execute_sql` (it can also write), deletes and pausing. Supabase may still ask for its own confirmation on production changes; that one approval per round that changes the database is kept as the owner's check. The mode dropdown (Auto) remains the per-session switch.
+
 ### Round 81 — Umbria Turismatica: clearer instructions, empty-day check, monthly reminder (Claude, from 7 December 2026)
 
 **Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round81_umbria_turismatica.md`. The phase table is in **Current round — in-flight**.

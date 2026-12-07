@@ -7,6 +7,10 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 82 — No duplicate guests in a booking (Claude, from 7 December 2026)
+
+**Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round82_duplicate_guests.md`. Production before: 1 duplicate among 134 check-ins with identity (same booking, same surname/name/date of birth, sent twice within 10 minutes; not filed twice). The phase table is in **Current round — in-flight**.
+
 ### Project permission rules (Claude, 7 December 2026)
 
 **Asked by Daniele** («can't I pre approve everything?» → «yes, add the rules»). New `.claude/settings.json` (`permissions.allow`): read-only and routine actions only — git, the test commands, `node scripts/…`, `gh api`, `curl` of the production site, Supabase reads (projects, migrations list, tables, advisors, logs) and Vercel reads (deployments, events, runtime logs/errors, protected preview fetch). **Not pre-approved on purpose:** production database changes (`apply_migration`), `execute_sql` (it can also write), deletes and pausing. Supabase may still ask for its own confirmation on production changes; that one approval per round that changes the database is kept as the owner's check. The mode dropdown (Auto) remains the per-session switch.
@@ -1840,6 +1844,19 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 82 — No duplicate guests in a booking**
+
+Daniele confirmed on 7 December 2026. Specification: `PLAN_round82_duplicate_guests.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Server rule | in-progress — Claude Opus 5.5 | Both save paths: exact repeat idempotent; duplicate by name+date of birth or document refused (`duplicate_guest`); updates cannot create one. |
+| 2 — Guest form | pending | Check before sending, clear IT/EN message, one request in flight. |
+| 3 — Database guarantee | pending | Existing duplicate shown to Daniele and soft-deleted; unique indexes; host flag. |
+| 4 — Tests and close | pending | Full suite, CI, live checks, Daniele's test. |
+
+### Previous round — Round 81 (open: Daniele's checks, 7 December 2026)
 
 **Round 81 — Umbria Turismatica: clearer instructions, empty-day check, monthly reminder**
 

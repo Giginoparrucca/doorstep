@@ -12,7 +12,7 @@ import handleCspReport from './_csp-report.js';
 import { entryReleaseAllows, loadGuestPropertyAccess, projectGuestEntry } from './_entry-release-loader.js';
 import { hostEntryState } from './_entry-host-state.js';
 import { readEntryChat } from './_entry-chat-delivery.js';
-import { submitEntryCheckin } from './_entry-submission-save.js';
+import { submitEntryCheckin, duplicateGuestMatch } from './_entry-submission-save.js';
 // api/guest.js — Round 34 chat gateway + Round 48 guest gateway.
 //
 // Round 48 Phase 2 renamed api/guest-chat.js → api/guest.js and
@@ -764,6 +764,10 @@ async function doCheckinInsert(res, propertyId, incomingBookingCode, sessionId, 
   if (!bookingCode) bookingCode = mintWalkinCode();
 
   const row = pickFields(inRecord, CHECKIN_WRITE_FIELDS);
+  // Round 82: the form's stable per-guest submission id becomes the row id, so a
+  // double tap or a retry after a lost connection finds the row already saved.
+  const submissionId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.submission_id || '')) ? String(body.submission_id) : null;
+  if (submissionId) row.id = submissionId;
   row.property_id  = propertyId;
   row.booking_code = bookingCode;
   row.is_test      = isTest === true;
@@ -772,7 +776,7 @@ async function doCheckinInsert(res, propertyId, incomingBookingCode, sessionId, 
   const transactional = await submitEntryCheckin({ callRPC, propertyId, bookingCode, isTest,
     record: pickFields(inRecord, CHECKIN_WRITE_FIELDS),
     submissionId: body.submission_id, ordinal: body.guest_ordinal });
-  if (transactional.error) return res.status(transactional.status).json({ error: transactional.error });
+  if (transactional.error) return res.status(transactional.status).json({ error: transactional.error, ...(transactional.match ? { match: transactional.match } : {}) });
   let inserted;
   if (transactional.enabled) {
     inserted = { id: transactional.id };
@@ -794,6 +798,18 @@ async function doCheckinInsert(res, propertyId, incomingBookingCode, sessionId, 
     });
     if (!insRes.ok) {
       const t = await insRes.text().catch(() => '');
+      // Round 82 — same guest already in this booking: a clear answer, no row.
+      const dup = duplicateGuestMatch(t);
+      if (dup) return res.status(409).json({ error: 'duplicate_guest', match: dup });
+      // Round 82 — the same submission again (double tap / retry): return the saved row.
+      if (submissionId && t.includes('checkins_pkey')) {
+        // A walk-in retry minted a new code: look up by id within the property (the id is
+        // the form's own random submission id); a booking link must match its booking.
+        const bookingFilter = incomingBookingCode ? `&booking_code=eq.${encodeURIComponent(incomingBookingCode)}` : '';
+        const ex = await fetch(`${SUPABASE_URL}/rest/v1/checkins?id=eq.${submissionId}&property_id=eq.${encodeURIComponent(propertyId)}${bookingFilter}&is_test=eq.${isTest === true}&deleted_at=is.null&select=id,booking_code`, { headers: { ...supabaseAuthHeaders(SERVICE_KEY) } }).then(r => (r.ok ? r.json() : [])).catch(() => []);
+        if (ex[0] && ex[0].id === submissionId) return res.status(200).json({ id: submissionId, booking_code: ex[0].booking_code, repeated: true });
+        return res.status(409).json({ error: 'entry_submission_conflict' });
+      }
       // Log the database code/constraint, but never the raw detail: Postgres
       // constraint details can include the guest's entire failing row.
       let dbError;
@@ -949,6 +965,8 @@ async function doCheckinUpdate(res, propertyId, bookingCode, sessionId, body, is
   const r = await callRPC('guest_update_checkin', { p_property: propertyId, p_booking: bookingCode, p_is_test: isTest === true, p_id: id, p_patch: patch });
   if (!r.ok) {
     const t = await r.text().catch(() => '');
+    const dup = duplicateGuestMatch(t);  // Round 82: an edit cannot turn a guest into a copy of another
+    if (dup) return res.status(409).json({ error: 'duplicate_guest', match: dup });
     const code = (/(booking_required|not_found|already_filed|party_filed|invalid_dates)/.exec(t) || [])[1];
     if (code === 'not_found') return res.status(404).json({ error: 'not_found' });
     if (code === 'already_filed') return res.status(409).json({ error: 'already_filed' });

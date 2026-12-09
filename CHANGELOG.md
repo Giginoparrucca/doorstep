@@ -13,11 +13,15 @@ Newest entries at the top of each section.
 
 - **Investigation (production, read-only):** booking `CON-J6HGU7`, 2 of 2 guests checked in on 8 Dec at 21:17–21:18 (Rome), arrival 10 Dec. Every rule of the entry release passes (identity, document type, Italian birthplaces resolved, dates, nights, unique room, no release time configured, fixed code set and shown to guests), so the code was available in the guest app from 21:18. No runtime errors. The guest reopened the link at 21:50, 21:51 and 23:23. Cause: the confirmation screen right after check-in only said «2 ospiti registrati. Arrivo…, Partenza…» — no code and no pointer to it — and WelcomeBnB never emails the code.
 - **Fix:** `index.html` `renderSuccessEntry()` under «Check-in Complete!», from the same server answer as the Home card (and updated with it): released → «🔓 Il tuo codice di accesso è pronto. Lo trovi nella Home… Non viene inviato per email» + «Vedi codice e istruzioni» (opens Home at the access card); scheduled → the release day and time (Europe/Rome); incomplete → «quando tutti gli ospiti avranno fatto il check-in (n di m)»; unknown state → nothing. It never prints a code itself. Also for the 26 properties without required check-in (`legacy_available`). ROPA citations moved.
-- **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring).
+- **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring). The first full run caught a regression (`entry-submission-browser`): the new call in the shared entry-update code broke the code display where the box is absent; the call is now guarded so the entry view never depends on the confirmation box. Local `npm run test:all` **PASS 186 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 187 / FAIL 0 / SKIP 0**.
+- **Shipped:** PR #375 merged as `851f9c7`; production `index.html` identical to main and serves `renderSuccessEntry`; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
 ### Round 82 — No duplicate guests in a booking (Claude, from 7 December 2026)
 
 **Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round82_duplicate_guests.md`. Production before: 1 duplicate among 134 check-ins with identity (same booking, same surname/name/date of birth, sent twice within 10 minutes; not filed twice). The phase table is in **Current round — in-flight**.
+
+- **Existing duplicate resolved (Daniele: «ok, remove the Antica Torre duplicate», 9 Dec):** Antica Torre, booking `ANT-LRYMR7`, main guest saved twice on 23 Oct 19 s apart (same name, date of birth and document; neither filed, not bound to an entry slot). The later copy `f04899f3-…` was soft-deleted (`deleted_at` 2026-12-09 02:32 UTC, recoverable); the first kept. Re-check: 0 live duplicate groups by name/date of birth or document in production. Also flagged to Daniele: that guest's Alloggiati status was still «pending» six weeks after check-in.
+- **PR #373** (Phases 1–3) open; CI green (PASS 189); waiting for the rebase over PR #375 and Daniele's migration approval.
 
 ### Project permission rules (Claude, 7 December 2026)
 

@@ -7,6 +7,14 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
+
+**Reported by Ezio Fogliata (7contrade) via Daniele:** a guest completed online check-in but «non ha ricevuto la conferma con lo sblocco del codice di accesso»; the host sent the code himself.
+
+- **Investigation (production, read-only):** booking `CON-J6HGU7`, 2 of 2 guests checked in on 8 Dec at 21:17–21:18 (Rome), arrival 10 Dec. Every rule of the entry release passes (identity, document type, Italian birthplaces resolved, dates, nights, unique room, no release time configured, fixed code set and shown to guests), so the code was available in the guest app from 21:18. No runtime errors. The guest reopened the link at 21:50, 21:51 and 23:23. Cause: the confirmation screen right after check-in only said «2 ospiti registrati. Arrivo…, Partenza…» — no code and no pointer to it — and WelcomeBnB never emails the code.
+- **Fix:** `index.html` `renderSuccessEntry()` under «Check-in Complete!», from the same server answer as the Home card (and updated with it): released → «🔓 Il tuo codice di accesso è pronto. Lo trovi nella Home… Non viene inviato per email» + «Vedi codice e istruzioni» (opens Home at the access card); scheduled → the release day and time (Europe/Rome); incomplete → «quando tutti gli ospiti avranno fatto il check-in (n di m)»; unknown state → nothing. It never prints a code itself. Also for the 26 properties without required check-in (`legacy_available`). ROPA citations moved.
+- **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring).
+
 ### Round 82 — No duplicate guests in a booking (Claude, from 7 December 2026)
 
 **Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round82_duplicate_guests.md`. Production before: 1 duplicate among 134 check-ins with identity (same booking, same surname/name/date of birth, sent twice within 10 minutes; not filed twice). The phase table is in **Current round — in-flight**.

@@ -1498,6 +1498,8 @@ function icon(name, cls) {
     <div class="success-icon" style="color:#2D9B63;font-size:3rem;line-height:1;"><svg class="ic" aria-hidden="true"><use href="#ic-check-c"/></svg></div>
     <div class="success-title" data-i18n="success_title">Check-in Complete!</div>
     <div class="success-text" id="successText"></div>
+    <!-- 9 Dec 2026 — where the access code is, right after check-in (a guest waited for a «confirmation with the code»). -->
+    <div id="successEntry" role="status" style="display:none;margin-top:14px;padding:12px 14px;border-radius:10px;text-align:left;"></div>
 
     <!-- Review cards for each guest -->
     <div id="reviewCards" style="margin-top:20px;text-align:left;"></div>
@@ -4000,6 +4002,42 @@ function checkinPrev() {
   }
 }
 
+// 9 Dec 2026 — the confirmation screen says where the access code is (or when it
+// will be available), from the same server answer as the Home card. Text only.
+function renderSuccessEntry() {
+  const box = document.getElementById('successEntry');
+  const success = document.getElementById('checkinSuccess');
+  if (!box) return;
+  if (!success || !success.classList.contains('show')) { box.style.display = 'none'; return; }
+  const er = _entryLastResponse?.data?.entry_release || null;
+  const it = lang === 'it';
+  box.textContent = '';
+  const line = (text, strong) => { const d = document.createElement('div'); d.textContent = text; if (strong) d.style.fontWeight = '700'; box.append(d); };
+  const button = label => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-primary'; b.style.marginTop = '10px'; b.textContent = label;
+    b.addEventListener('click', () => { goTo('home'); setTimeout(() => document.getElementById('checkinCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }); box.append(b); };
+  let tone = null;
+  if (er && er.allow_entry === true) {
+    tone = 'ok';
+    line(it ? '🔓 Il tuo codice di accesso è pronto.' : '🔓 Your access code is ready.', true);
+    line(it ? 'Lo trovi nella Home, insieme alle istruzioni per entrare. Non viene inviato per email: apri questo link quando arrivi.' : 'You will find it on the Home page with the entry instructions. It is not sent by email: open this link when you arrive.');
+    button(it ? 'Vedi codice e istruzioni' : 'See code and instructions');
+  } else if (er && er.state === 'scheduled' && er.release_at) {
+    tone = 'wait';
+    const when = new Date(er.release_at).toLocaleString(it ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+    line(it ? '🕑 Il codice di accesso sarà disponibile ' + when + '.' : '🕑 Your access code will be available on ' + when + '.', true);
+    line(it ? 'Apri questo link da quel momento: lo troverai nella Home.' : 'Open this link from then: you will find it on the Home page.');
+    button(it ? 'Vai alla Home' : 'Go to Home');
+  } else if (er && er.reason === 'checkin_incomplete' && Number.isInteger(er.expected) && Number.isInteger(er.submitted)) {
+    tone = 'wait';
+    line(it ? `🔒 Il codice di accesso sarà disponibile quando tutti gli ospiti avranno fatto il check-in (${er.submitted} di ${er.expected}).`
+      : `🔒 Your access code will be available once every guest has checked in (${er.submitted} of ${er.expected}).`, true);
+  }
+  if (!tone) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.style.background = tone === 'ok' ? 'rgba(45,155,99,0.10)' : 'rgba(232,184,75,0.14)';
+  box.style.border = '1px solid ' + (tone === 'ok' ? 'rgba(45,155,99,0.35)' : 'rgba(232,184,75,0.45)');
+}
+
 // Retry identities contain only random IDs and token-scoped booking context.
 // They never store guest details, photos or access codes.
 const _entrySavedIds = new Map();
@@ -4233,6 +4271,7 @@ function applyGuestEntryResponse(r) {
   }
   renderEntrySteps(r.data, allowed);
   renderGuestEntryState(r);
+  if (typeof renderSuccessEntry === 'function') renderSuccessEntry();
   _entryOfflineBadge(false);
   _armEntryExpiry();
   refreshLockboxDisplay();
@@ -4413,6 +4452,7 @@ async function _finishCheckinFlow(nights) {
     showConsentCard();
     await refreshEntryAfterSave();
     await fetchReservationKeybox();
+    renderSuccessEntry();
     console.log(`✅ All ${savedGuests.length} guests checked in!`);
 
     // Analytics: funnel completion

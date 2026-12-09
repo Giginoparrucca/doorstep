@@ -180,8 +180,8 @@ evidence:
 
 The Round 67 plan proposed recording this finding as "structurally unreachable". Checking the current code does not support that wording:
 
-- `index.html:1510` says the card is "Only shown to the main guest (see showConsentCard())".
-- `showConsentCard()` is defined at `index.html:4818` and has exactly one call site, `index.html:4433`, inside `_finishCheckinFlow()`: the success screen after the check-in party is saved on that device (after the last guest, or after «Siamo solo in N: termina qui», 29 Nov 2026).
+- `index.html:1512` says the card is "Only shown to the main guest (see showConsentCard())".
+- `showConsentCard()` is defined at `index.html:4858` and has exactly one call site, `index.html:4472`, inside `_finishCheckinFlow()`: the success screen after the check-in party is saved on that device (after the last guest, or after «Siamo solo in N: termina qui», 29 Nov 2026).
 - `showConsentCard()` itself checks neither who is the lead guest nor anyone's age. "Main guest" is a consequence of the usual flow (one adult completes the group's check-in), not an enforced rule.
 
 What does hold: Art. 8 applies to information-society services offered **directly** to a child, and in Italy only below 14 (d.lgs. 196/2003 art. 2-quinquies). Check-in is normally completed by an adult who registers the whole party, and the form is per booking. So the risk is **low but not zero**: a teenager completing their own check-in on their own device would see the form.

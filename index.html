@@ -4271,7 +4271,7 @@ function applyGuestEntryResponse(r) {
   }
   renderEntrySteps(r.data, allowed);
   renderGuestEntryState(r);
-  renderSuccessEntry();
+  if (typeof renderSuccessEntry === 'function') renderSuccessEntry();
   _entryOfflineBadge(false);
   _armEntryExpiry();
   refreshLockboxDisplay();

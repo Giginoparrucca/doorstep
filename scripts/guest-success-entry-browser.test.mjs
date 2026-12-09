@@ -11,7 +11,7 @@ let passes = 0;
 {
   const fin = fn('_finishCheckinFlow');
   assert.ok(fin.indexOf('await refreshEntryAfterSave();') < fin.indexOf('renderSuccessEntry();'), 'after the post-save refresh');
-  assert.match(src, /renderGuestEntryState\(r\);\n  renderSuccessEntry\(\);/, 'kept in step with every entry update');
+  assert.match(src, /renderGuestEntryState\(r\);\n  if \(typeof renderSuccessEntry === 'function'\) renderSuccessEntry\(\);/, 'kept in step with every entry update (never breaks the entry view)');
   assert.match(src, /<div id="successEntry" role="status" style="display:none;/);
   passes++; console.log('  ✓ wiring: after the post-save refresh and on every entry update');
 }

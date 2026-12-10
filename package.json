@@ -1,7 +1,7 @@
 {
   "private": true,
   "type": "module",
-  "description": "WelcomeBnB — API server dependencies. See CHANGELOG Round 42 for the addition rationale.",
+  "description": "WelcomeBnB \u2014 API server dependencies. See CHANGELOG Round 42 for the addition rationale.",
   "scripts": {
     "test": "node scripts/run-tests.mjs test",
     "test:browser": "node scripts/run-tests.mjs browser",
@@ -9,13 +9,13 @@
     "test:all": "node scripts/run-tests.mjs all"
   },
   "dependencies": {
-    "ffmpeg-static": "5.3.0",
     "pdf-lib": "1.17.1",
     "web-push": "3.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
     "@supabase/supabase-js": "2.118.0",
+    "ffmpeg-static": "5.3.0",
     "jsqr": "1.4.0",
     "linkedom": "0.18.14",
     "playwright": "1.56.1",

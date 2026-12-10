@@ -23,3 +23,6 @@ node_modules/
 
 # Local Supabase CLI cache.
 supabase/.temp/
+
+# Round 83 — pinned FFmpeg written by the build (scripts/fetch-ffmpeg.mjs); never committed.
+vendor/ffmpeg/

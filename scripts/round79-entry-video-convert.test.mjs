@@ -14,6 +14,8 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'fictional-service-key';
 const FF = createRequire(import.meta.url)('ffmpeg-static');
+// The converter under test; ROUND79_CONVERTER may point at the pinned production build.
+const CONV = process.env.ROUND79_CONVERTER || FF;
 const H = await import('../api/entry-media-convert.js');
 const handler = H.default;
 
@@ -25,11 +27,14 @@ const ff = args => { const r = spawnSync(FF, ['-hide_banner', '-loglevel', 'erro
 const info = file => spawnSync(FF, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
 
 // Fixtures: what phones produce.
-const hevc = path.join(tmp, 'hevc.mp4'), mov = path.join(tmp, 'land.mov'), long = path.join(tmp, 'long.mp4');
+const hevc = path.join(tmp, 'hevc.mp4'), mov = path.join(tmp, 'land.mov'), long = path.join(tmp, 'long.mp4'), mpeg4 = path.join(tmp, 'mpeg4.mp4'), mp3a = path.join(tmp, 'mp3.mp4');
 ff(['-f', 'lavfi', '-i', 'testsrc2=size=1080x1920:rate=30:duration=2', '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-c:v', 'libx265', '-preset', 'ultrafast',
   '-x265-params', 'log-level=error', '-tag:v', 'hvc1', '-c:a', 'aac', '-metadata', 'location=+45.4642+009.1900/', '-metadata', 'title=Fictional Door', '-movflags', '+use_metadata_tags', hevc]);
 ff(['-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30:duration=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-metadata', 'location=+45.4642+009.1900/', '-f', 'mov', mov]);
 ff(['-f', 'lavfi', '-i', 'color=c=blue:size=64x64:rate=5:duration=62', '-c:v', 'libx264', '-preset', 'ultrafast', long]);
+// Round 83: a non-phone codec (MPEG-4 Part 2) and an H.264 clip whose audio is not AAC.
+ff(['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=1', '-c:v', 'mpeg4', mpeg4]);
+ff(['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=10:duration=1', '-f', 'lavfi', '-i', 'sine=f=440:d=1', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'mp3', '-shortest', mp3a]);
 assert.match(info(hevc), /hevc/); assert.match(info(hevc), /location\s*: \+45\.4642/, 'fixture really carries a location');
 
 let passes = 0;
@@ -73,7 +78,7 @@ async function call(w, o = {}) {
   let status, body;
   const res = { setHeader() {}, status(v) { status = v; return this; }, json(v) { body = v; return this; }, end() { return this; } };
   await handler({ method: o.method || 'POST', headers: { origin: 'https://app.welcomebnb.it', ...(o.token === null ? {} : { authorization: `Bearer ${o.token || 'anna'}` }) },
-    body: { step_id: o.stepId === undefined ? w.step.id : o.stepId } }, res, { fetchImpl: w.fetchImpl, ffmpegPath: o.ffmpegPath || FF });
+    body: { step_id: o.stepId === undefined ? w.step.id : o.stepId } }, res, { fetchImpl: w.fetchImpl, ffmpegPath: o.ffmpegPath || CONV });
   return { status, body };
 }
 const save = (w, key, name) => { const f = path.join(tmp, name); fs.writeFileSync(f, w.store.get(key)); return f; };
@@ -103,7 +108,7 @@ await ok('landscape MOV original → 1280×720 MP4', async () => {
 });
 
 await ok('unreadable file, a 62 s clip, or a missing original → failed, original removed, nothing uploaded', async () => {
-  for (const [o, reason] of [[{ bytes: Buffer.from('not a video at all '.repeat(50)) }, 'unreadable'], [{ file: long }, 'too_long'], [{ file: null }, 'source_missing']]) {
+  for (const [o, reason] of [[{ bytes: Buffer.from('not a video at all '.repeat(50)) }, 'unreadable'], [{ file: long }, 'too_long'], [{ file: null }, 'source_missing'], [{ file: mpeg4 }, 'unsupported_codec']]) {
     const w = world(o); const r = await call(w);
     assert.equal(r.status, 200); assert.deepEqual(r.body, { status: 'failed', reason });
     assert.equal(w.step.media_status, 'failed'); assert.equal(w.step.source_path, null);
@@ -146,14 +151,27 @@ await ok('step deleted by the host during conversion: the new files are removed'
 
 await ok('health check: converter starts (ffmpeg -version) / missing, without auth or any step', async () => {
   const hc = async ffmpegPath => { let status, body; await handler({ method: 'GET', query: { health: '1' }, headers: {} }, { setHeader() {}, status(v) { status = v; return this; }, json(v) { body = v; return this; }, end() { return this; } }, { ffmpegPath, fetchImpl: async () => { throw new Error('no network expected'); } }); return { status, body }; };
-  assert.deepEqual(await hc(FF), { status: 200, body: { converter: 'present' } });
-  assert.deepEqual(await hc(path.join(tmp, 'nothing')), { status: 503, body: { converter: 'missing' } });
+  const up = await hc(CONV);
+  assert.equal(up.status, 200); assert.equal(up.body.converter, 'present'); assert.match(up.body.version, /^\S+$/, 'the version is reported');
+  assert.deepEqual(await hc(path.join(tmp, 'nothing')), { status: 503, body: { converter: 'missing', version: null } });
 });
 
 await ok('helpers: duration parsing, fixed ffmpeg arguments (metadata dropped, 60 s cap, even scale)', async () => {
   assert.equal(H.parseDuration('  Duration: 00:01:02.50, start: 0'), 62.5); assert.equal(H.parseDuration('Duration: N/A'), null);
   const a = H.convertArgs('in', 'out').join(' ');
   for (const s of ['-map_metadata -1', '-map_chapters -1', '-c:v libx264', '-pix_fmt yuv420p', '-movflags +faststart', `-t ${H.MAX_SECONDS + 1}`, 'min(1280,iw)', '-2']) assert.ok(a.includes(s), s);
+});
+await ok('Round 83 hardening: local-file MP4/MOV demuxer only, non-AAC audio dropped, encoder gets no secrets', async () => {
+  for (const a of [H.convertArgs('in', 'out'), H.posterArgs('in', 'out', 1)]) {
+    const i = a.indexOf('-i'); assert.deepEqual(a.slice(i - 4, i), ['-protocol_whitelist', 'file', '-f', 'mov'], 'guard right before the input');
+  }
+  assert.ok(H.convertArgs('in', 'out', { audio: false }).includes('-an')); assert.ok(!H.convertArgs('in', 'out').includes('-an'));
+  const w = world({ file: mp3a }); assert.equal((await call(w)).body.status, 'ready');
+  const out = info(save(w, `${P}/${sid(1)}.mp4`, 'out3.mp4'));
+  assert.match(out, /h264/); assert.doesNotMatch(out, /Audio:/, 'mp3 audio dropped, not re-encoded');
+  process.env.WBNB_SECRET_PROBE = 'must-not-leak';
+  const r = await H.runFfmpeg('/usr/bin/env', [], 5000); delete process.env.WBNB_SECRET_PROBE;
+  assert.equal(r.code, 0); assert.doesNotMatch(r.stdout, /must-not-leak|SUPABASE/, 'child environment is empty');
 });
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`PASS round79 video conversion (server, real ffmpeg): ${passes} checks — HEVC/MOV converted to H.264 with no metadata and a poster, failures marked, access refused, claim/outage/deletion handled`);

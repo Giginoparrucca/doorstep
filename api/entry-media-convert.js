@@ -25,6 +25,7 @@ import path from 'node:path';
 import { applyCors } from './_cors.js';
 import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY } from './_environment.js';
 import { supabaseAuthHeaders } from './_supabase-auth.js';
+import { FFMPEG_ARTIFACT } from '../lib/ffmpeg-artifact.mjs';
 
 export const MAX_SECONDS = 60;
 const BUCKET = 'entry-media';
@@ -34,15 +35,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Long side at most 1280 px, never upscaled, even dimensions (H.264 needs them).
 const SCALE = "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))'";
-export function convertArgs(input, output) {
-  return ['-hide_banner', '-loglevel', 'error', '-y', '-i', input,
-    '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn',
+// Round 83 hardening: read only the local file (no other protocol) through the
+// MP4/MOV demuxer only; audio kept only when it is AAC.
+export const INPUT_GUARD = ['-protocol_whitelist', 'file', '-f', 'mov'];
+export function convertArgs(input, output, { audio = true } = {}) {
+  return ['-hide_banner', '-loglevel', 'error', '-y', ...INPUT_GUARD, '-i', input,
+    '-map', '0:v:0', ...(audio ? ['-map', '0:a:0?'] : ['-an']), '-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn',
     '-t', String(MAX_SECONDS + 1), '-vf', SCALE,
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-profile:v', 'high', '-level', '4.0', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', output];
 }
 export function posterArgs(input, output, at) {
-  return ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(at), '-i', input,
+  return ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(at), ...INPUT_GUARD, '-i', input,
     '-map_metadata', '-1', '-frames:v', '1', '-vf', SCALE, '-q:v', '4', '-f', 'image2', output];
 }
 // «Duration: 00:00:14.10» in ffmpeg's report on the input.
@@ -53,15 +57,21 @@ export function parseDuration(text) {
   return Number.isFinite(s) && s > 0 ? s : null;
 }
 function hasVideoStream(text) { return /Stream #\d+:\d+[^\n]*: Video:/.test(String(text || '')); }
+// Round 83 hardening: phones record H.264 or HEVC; anything else is refused before
+// any decoder runs (smaller attack surface for the native decoders).
+export function videoCodec(text) { const m = /Stream #\d+:\d+[^\n]*: Video: ([a-z0-9_]+)/.exec(String(text || '')); return m ? m[1] : null; }
+export function hasAacAudio(text) { return /Stream #\d+:\d+[^\n]*: Audio: aac\b/.test(String(text || '')); }
 
 export function runFfmpeg(bin, args, timeoutMs = CONVERT_TIMEOUT_MS) {
   return new Promise(resolve => {
-    let err = '';
-    const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '', out = '';
+    // No inherited environment: the server's secrets are not handed to the encoder.
+    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: '/usr/bin:/bin' } });
+    child.stdout.on('data', d => { if (out.length < 4000) out += d; });
     const timer = setTimeout(() => { child.kill('SIGKILL'); resolve({ code: -1, stderr: err, timedOut: true }); }, timeoutMs);
     child.stderr.on('data', d => { if (err.length < 64000) err += d; });
     child.on('error', e => { clearTimeout(timer); resolve({ code: -1, stderr: String(e && e.message), spawnError: true }); });
-    child.on('close', code => { clearTimeout(timer); resolve({ code, stderr: err }); });
+    child.on('close', code => { clearTimeout(timer); resolve({ code, stderr: err, stdout: out }); });
   });
 }
 
@@ -69,13 +79,14 @@ export function runFfmpeg(bin, args, timeoutMs = CONVERT_TIMEOUT_MS) {
 // or throws an Error whose .code is unreadable | too_long | convert_failed | ffmpeg_missing.
 export async function convertFile({ bin, input, dir, run = runFfmpeg }) {
   const fail = code => Object.assign(new Error(code), { code });
-  const probe = await run(bin, ['-hide_banner', '-i', input], 30000);
+  const probe = await run(bin, ['-hide_banner', ...INPUT_GUARD, '-i', input], 30000);
   if (probe.spawnError) throw fail('ffmpeg_missing');
   const duration = parseDuration(probe.stderr);
   if (!duration || !hasVideoStream(probe.stderr)) throw fail('unreadable');
+  if (!['h264', 'hevc'].includes(videoCodec(probe.stderr))) throw fail('unsupported_codec');
   if (duration > MAX_SECONDS + 0.5) throw fail('too_long');
   const video = path.join(dir, 'out.mp4'), poster = path.join(dir, 'poster.jpg');
-  const out = await run(bin, convertArgs(input, video));
+  const out = await run(bin, convertArgs(input, video, { audio: hasAacAudio(probe.stderr) }));
   if (out.code !== 0) throw fail(out.timedOut ? 'convert_timeout' : 'convert_failed');
   const st = await fs.stat(video).catch(() => null);
   if (!st || st.size < 100) throw fail('convert_failed');
@@ -84,9 +95,21 @@ export async function convertFile({ bin, input, dir, run = runFfmpeg }) {
   return { video, poster: pst && pst.size > 0 ? poster : null, duration };
 }
 
+// Round 83: the pinned, checksum-verified build installed at build time
+// (scripts/fetch-ffmpeg.mjs → vendor/ffmpeg/ffmpeg). On Vercel there is no fallback
+// to another binary. Elsewhere (tests, local) FFMPEG_PATH may point at one.
 async function defaultFfmpegPath() {
-  const mod = await import('ffmpeg-static');
-  return mod.default || mod;
+  const vendored = path.join(process.cwd(), FFMPEG_ARTIFACT.vendorPath);
+  try { await fs.access(vendored); return await executable(vendored); } catch (_) {}
+  if (process.env.VERCEL) return vendored; // missing → spawn error → ffmpeg_missing (never a silent fallback)
+  return process.env.FFMPEG_PATH || 'ffmpeg';
+}
+// The function bundle is read-only; if the execute bit was lost, run a copy from /tmp.
+async function executable(file) {
+  try { await fs.access(file, (await import('node:fs')).constants.X_OK); return file; } catch (_) {}
+  const copy = path.join(os.tmpdir(), 'wbnb-ffmpeg');
+  try { await fs.access(copy, (await import('node:fs')).constants.X_OK); return copy; } catch (_) {}
+  await fs.copyFile(file, copy); await fs.chmod(copy, 0o755); return copy;
 }
 
 export default async function handler(req, res, deps = {}) {
@@ -97,13 +120,14 @@ export default async function handler(req, res, deps = {}) {
   // and does it start on this machine? `ffmpeg -version` only (5 s cap); no
   // input, nothing about any step is read or revealed.
   if (req.method === 'GET' && req.query && req.query.health === '1') {
-    let present = false;
+    let present = false, version = null;
     try {
       const bin = deps.ffmpegPath || await defaultFfmpegPath();
       const r = await (deps.run || runFfmpeg)(bin, ['-hide_banner', '-version'], 5000);
       present = r.code === 0;
+      version = present ? ((/ffmpeg version (\S+)/.exec(String(r.stdout || r.stderr || '')) || [])[1] || null) : null;
     } catch (_) { present = false; }
-    return res.status(present ? 200 : 503).json({ converter: present ? 'present' : 'missing' });
+    return res.status(present ? 200 : 503).json({ converter: present ? 'present' : 'missing', version });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;

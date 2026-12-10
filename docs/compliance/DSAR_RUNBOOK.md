@@ -63,3 +63,10 @@ Every export, preview and erasure is recorded with:
 From Round 67 Phase 5 these records go to the admin audit log (`admin_access_events`). Keep the person's email thread in the `info@` mailbox for 2 years.
 
 Limit: 10 requests per hour per admin. If the limit counter cannot be reached, the tool refuses rather than running unlimited.
+
+Completeness (Round 83): every matching record is read page by page — there is no
+fixed cap. Only if a safety bound (10 000 rows per category) is ever reached, the
+export is marked **incomplete** («Esportazione incompleta», `complete: false`,
+`truncated` names the categories) and erasure — preview included — is refused
+with `subject_too_large`: nothing is erased partially. Escalate to technical
+support in that case; do not send an incomplete export as the final answer.

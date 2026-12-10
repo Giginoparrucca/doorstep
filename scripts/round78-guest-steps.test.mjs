@@ -132,6 +132,25 @@ await ok('loadGuestEntrySteps: unsigned paths dropped; relative signed paths mad
     fetchImpl: async (u, init) => response([{ path: JSON.parse(init.body).paths[0], signedURL: 'object/sign/entry-media/a?token=t' }, { path: JSON.parse(init.body).paths[1], error: 'missing' }]) });
   assert.equal(out.count, 2); assert.equal(out.items.length, 1); assert.match(out.items[0].url, /^https:\/\/.+\/storage\/v1\/object\/sign\/entry-media\/a\?token=t$/);
 });
+await ok('Round 83: only shared + own-room steps are read, so many other rooms cannot crowd the guest\'s room out', async () => {
+  // 120 ready steps in other rooms, sorted first by position, as PostgREST would apply filter → order → limit.
+  const many = Array.from({ length: 120 }, (_, i) => ({ ...st(9, `dddddddd-0000-4000-8000-${String(i).padStart(12, '0')}`, 0), id: `eeeeeeee-0000-4000-8000-${String(i).padStart(12, '0')}`, media_status: 'ready' }));
+  const all = [...many, ...STEPS];
+  const seen = [];
+  const pgrest = async q => {
+    seen.push(q); const u = new URLSearchParams(q.split('?')[1]);
+    let rows = byStatus(u, all);
+    if (u.get('room_id') === 'is.null') rows = rows.filter(s => !s.room_id);
+    const m = /^\(room_id\.is\.null,room_id\.eq\.([0-9a-f-]+)\)$/.exec(u.get('or') || '');
+    if (m) rows = rows.filter(s => !s.room_id || s.room_id === m[1]);
+    rows = rows.sort((a, b) => a.position - b.position).slice(0, Number(u.get('limit')));
+    return response(rows);
+  };
+  const out = await G.loadGuestEntrySteps({ propertyId: pid, roomId: roomA, sign: false, get: pgrest });
+  assert.equal(out.count, 3, 'shared 1, 2 + room A video 3'); assert.match(seen[0], /or=\(room_id\.is\.null,room_id\.eq\.aaaaaaaa-/);
+  const shared = await G.loadGuestEntrySteps({ propertyId: pid, roomId: null, sign: false, get: pgrest });
+  assert.equal(shared.count, 2); assert.match(seen[1], /&room_id=is\.null/);
+});
 await ok('Phase 5: valid_until (checkout + 2 h) only with released access; server_now always', async () => {
   const rel = (await run()).body.entry_release, locked = (await run({ released: false })).body.entry_release;
   assert.ok(Date.parse(rel.valid_until) > Date.now(), 'released: checkout + 2 h instant');

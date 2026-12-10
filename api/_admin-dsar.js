@@ -27,6 +27,23 @@ export const DSAR_LIMIT_PER_HOUR = 10;
 export const DOCUMENT_LINK_SECONDS = 7 * 24 * 3600;
 export const ERASE_CONFIRM = 'CANCELLA';
 const PHONE_SCAN_MAX = 50000;
+// Round 83: every matching row is read page by page (no fixed 200/500 cut).
+// SUBJECT_ROW_MAX is only a safety bound: reaching it marks the result as
+// incomplete (export says so; erasure is refused — never a partial erase).
+export const PAGE_SIZE = 500;
+export const SUBJECT_ROW_MAX = 10000;
+const ID_BATCH = 100;
+// Reads `path` (a PostgREST query with its own stable order) page by page.
+export async function readAll(get, path, truncated, label, max = SUBJECT_ROW_MAX) {
+  const rows = [];
+  for (let offset = 0; offset < max; offset += PAGE_SIZE) {
+    const page = await get(`${path}&limit=${PAGE_SIZE}&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+  truncated.add(label);
+  return rows;
+}
 
 const CHECKIN_FIELDS = 'id,property_id,booking_code,guest_type,surname,name,sex,date_of_birth,place_of_birth,province_of_birth,state_of_birth,birth_province,birth_country,citizenship,document_type,document_number,doc_issue_place,arrival_date,departure_date,nights,residence_country,residence_place,residence_address,residence_postcode,residence_province,fiscal_code,invoice_email,submitted_at,created_at,alloggiati_status,filed_at,filing_method,id_photo_path,selfie_photo_path,is_test';
 const RESERVATION_FIELDS = 'id,property_id,platform,booking_code,checkin_date,checkout_date,guest_name,guest_count,contact_email,contact_phone,status,created_at,is_test';
@@ -65,15 +82,16 @@ export function normalizeQuery(body = {}) {
 
 // Every row that carries the identifier, re-checked exactly here.
 export async function findSubject(q, get) {
-  const out = { checkins: [], reservations: [], consents: [] };
+  const out = { checkins: [], reservations: [], consents: [], truncated: new Set() };
+  const T = out.truncated;
   if (q.kind === 'email') {
     // ilike without wildcards (refused above) is a case-insensitive equality,
     // except "_", which the exact re-check below neutralises.
     const v = enc(q.value);
     const [c, r, m] = await Promise.all([
-      get(`checkins?invoice_email=ilike.${v}&deleted_at=is.null&select=${CHECKIN_FIELDS}&order=created_at.asc&limit=200`),
-      get(`ota_reservations?contact_email=ilike.${v}&deleted_at=is.null&select=${RESERVATION_FIELDS}&order=created_at.asc&limit=200`),
-      get(`marketing_consents?email=ilike.${v}&select=${CONSENT_FIELDS}&order=created_at.asc&limit=200`),
+      readAll(get, `checkins?invoice_email=ilike.${v}&deleted_at=is.null&select=${CHECKIN_FIELDS}&order=created_at.asc,id.asc`, T, 'checkins'),
+      readAll(get, `ota_reservations?contact_email=ilike.${v}&deleted_at=is.null&select=${RESERVATION_FIELDS}&order=created_at.asc,id.asc`, T, 'reservations'),
+      readAll(get, `marketing_consents?email=ilike.${v}&select=${CONSENT_FIELDS}&order=created_at.asc,id.asc`, T, 'marketing_consents'),
     ]);
     const same = s => String(s || '').trim().toLowerCase() === q.value;
     out.checkins = c.filter(x => same(x.invoice_email));
@@ -83,23 +101,29 @@ export async function findSubject(q, get) {
     // Stored numbers keep their spaces/prefixes ("+39 333 123 4567"), which a
     // text pattern cannot see through: read only id + phone of every row that
     // has one (paged), compare digits here, then load the matching rows.
-    const ids = async (table, col, extra) => {
+    const ids = async (table, col, extra, label) => {
       const hits = [];
       for (let offset = 0; offset < PHONE_SCAN_MAX; offset += 1000) {
         const page = await get(`${table}?${col}=not.is.null${extra}&select=id,${col}&order=id.asc&limit=1000&offset=${offset}`);
         for (const row of page) if (samePhone(row[col], q.value)) hits.push(row.id);
         if (page.length < 1000) return hits;
       }
-      throw new Error('phone scan too large');
+      T.add(label); // scan bound reached: some rows were never compared
+      return hits;
     };
-    const [rid, mid] = await Promise.all([ids('ota_reservations', 'contact_phone', '&deleted_at=is.null'), ids('marketing_consents', 'phone', '')]);
-    const byIds = (table, fields, list) => list.length ? get(`${table}?id=in.(${list.slice(0, 200).join(',')})&select=${fields}&order=created_at.asc`) : [];
+    const [rid, mid] = await Promise.all([ids('ota_reservations', 'contact_phone', '&deleted_at=is.null', 'reservations'), ids('marketing_consents', 'phone', '', 'marketing_consents')]);
+    // Every matching id, loaded in batches (no 200-id cut).
+    const byIds = async (table, fields, list) => {
+      const rows = [];
+      for (let i = 0; i < list.length; i += ID_BATCH) rows.push(...await get(`${table}?id=in.(${list.slice(i, i + ID_BATCH).join(',')})&select=${fields}&order=created_at.asc,id.asc`));
+      return rows;
+    };
     [out.reservations, out.consents] = await Promise.all([byIds('ota_reservations', RESERVATION_FIELDS, rid), byIds('marketing_consents', CONSENT_FIELDS, mid)]);
   } else {
     // Stored numbers may keep spaces or dashes ("AB 12345"): let any separator
     // sit between the characters (value is [A-Z0-9] only, so the pattern
     // holds nothing else), then keep only exact matches after normalising.
-    const c = await get(`checkins?document_number=ilike.${q.value.split('').join('*')}&deleted_at=is.null&select=${CHECKIN_FIELDS}&order=created_at.asc&limit=500`);
+    const c = await readAll(get, `checkins?document_number=ilike.${q.value.split('').join('*')}&deleted_at=is.null&select=${CHECKIN_FIELDS}&order=created_at.asc,id.asc`, T, 'checkins');
     out.checkins = c.filter(x => normDocument(x.document_number) === q.value);
   }
   return out;
@@ -140,10 +164,11 @@ const ART15 = {
 
 export async function buildExport(found, { get, sign, documentLinks = false, now = new Date() }) {
   const bookings = linkedBookings(found);
+  const truncated = new Set(found.truncated || []);
   const propIds = [...new Set([...found.checkins, ...found.reservations, ...found.consents].map(r => r.property_id).filter(id => UUID.test(String(id))))];
   const [props, chats] = await Promise.all([
     propIds.length ? get(`properties?id=in.(${propIds.map(enc).join(',')})&select=id,name,city`) : [],
-    Promise.all(bookings.map(b => get(`chat_messages?property_id=eq.${enc(b.property_id)}&booking_code=eq.${enc(b.booking_code)}&deleted_at=is.null&select=${CHAT_FIELDS}&order=created_at.asc&limit=1000`))),
+    Promise.all(bookings.map(b => readAll(get, `chat_messages?property_id=eq.${enc(b.property_id)}&booking_code=eq.${enc(b.booking_code)}&deleted_at=is.null&select=${CHAT_FIELDS}&order=created_at.asc,id.asc`, truncated, 'chat_messages'))),
   ]);
   const documents = [];
   for (const c of found.checkins) {
@@ -161,6 +186,9 @@ export async function buildExport(found, { get, sign, documentLinks = false, now
   return {
     format: 'welcomebnb-dsar-v1',
     generated_at: now.toISOString(),
+    // Round 83: false only if a safety bound was reached; `truncated` names what.
+    complete: truncated.size === 0,
+    truncated: [...truncated].sort(),
     properties: props,
     checkins: found.checkins.map(strip),
     reservations: found.reservations,
@@ -183,11 +211,18 @@ export async function handleDsarAction(action, body, { actor, actorId, deps }) {
   const base = { actor, action, identifier_kind: q.kind };
   if (action === 'dsar_export') {
     const bundle = await buildExport(found, { get: deps.get, sign: deps.sign, documentLinks: body.document_links === true, now: deps.now ? new Date(deps.now()) : new Date() });
-    await deps.audit({ ...base, outcome: 'exported', counts: bundle.counts, document_links: body.document_links === true });
+    await deps.audit({ ...base, outcome: 'exported', counts: bundle.counts, document_links: body.document_links === true, ...(bundle.complete ? {} : { truncated: bundle.truncated }) });
     return { status: 200, body: bundle };
   }
   const dry = body.dry_run !== false;
   if (!dry && body.confirm !== ERASE_CONFIRM) return { status: 400, body: { error: 'confirm_required' } };
+  // Round 83: never a partial erasure — if not every matching row could be
+  // read, nothing is erased (preview included) and the reason is explicit.
+  if (found.truncated && found.truncated.size) {
+    const truncated = [...found.truncated].sort();
+    await deps.audit({ ...base, outcome: 'erase_refused_incomplete', truncated });
+    return { status: 409, body: { error: 'subject_too_large', complete: false, truncated } };
+  }
   const bookings = linkedBookings(found);
   const result = await deps.rpc('dsar_erase', {
     p_checkin_ids: found.checkins.map(c => c.id), p_consent_ids: found.consents.map(c => c.id),

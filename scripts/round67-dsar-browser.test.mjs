@@ -25,6 +25,9 @@ try {
         const b = JSON.parse(req.postData()); calls.push(b);
         assert.equal(req.headers().authorization, 'Bearer fictional-admin-jwt');
         if (b.email === 'limit@example.invalid') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'rate_limited' }) });
+        // Round 83: a subject beyond the safety bound.
+        if (b.email === 'huge@example.invalid' && b.action === 'dsar_export') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...exportBody, complete: false, truncated: ['checkins'] }) });
+        if (b.email === 'huge@example.invalid') return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'subject_too_large', complete: false, truncated: ['checkins'] }) });
         if (b.action === 'dsar_export') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(exportBody) });
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(eraseBody(b.dry_run !== false)) });
       }
@@ -67,6 +70,13 @@ try {
     // Server refusal explained.
     await page.selectOption('#dsarKind', 'email'); await page.fill('#dsarValue', 'limit@example.invalid'); await page.click('[data-dsar-export]');
     await page.waitForFunction(() => /Limite raggiunto/.test(document.getElementById('dsarStatus').textContent));
+    // Round 83: incomplete export is flagged; erasure refusal explained.
+    assert.equal(await page.locator('[data-dsar-incomplete]').count(), 0, 'complete export: no warning');
+    await page.fill('#dsarValue', 'huge@example.invalid'); await page.click('[data-dsar-export]');
+    await page.waitForSelector('[data-dsar-incomplete]');
+    assert.match(await page.textContent('[data-dsar-incomplete]'), /Esportazione incompleta.*checkins/);
+    await page.click('[data-dsar-preview]');
+    await page.waitForFunction(() => /nessun dato è stato cancellato/.test(document.getElementById('dsarStatus').textContent));
     // Layout.
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, width + ': no horizontal scroll');
     assert.deepEqual(errors, []);

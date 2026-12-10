@@ -11560,7 +11560,11 @@ async function sendToAlloggiati(btn) {
   try {
     const out = await _alloggiatiApi('send', { property_id: propertyId, rows: rowsPayload });
     if (!out || out.ok === false) {
-      const msg = (out && out.error) ? out.error : (it ? 'Invio fallito.' : 'Send failed.');
+      // Round 83: the server refuses guests already filed with Alloggiati (never filed twice).
+      const msg = out?.error_code === 'already_filed'
+        ? (it ? `Alcuni ospiti risultano già inviati ad Alloggiati (righe ${(out.rows || []).join(', ')}): non è stato inviato nulla. Ricarica la pagina per aggiornare l'elenco.`
+              : `Some guests are already filed with Alloggiati (rows ${(out.rows || []).join(', ')}): nothing was sent. Reload the page to refresh the list.`)
+        : (out && out.error) ? out.error : (it ? 'Invio fallito.' : 'Send failed.');
       // If the server returned per_row (validation_failed / send_partial),
       // show them in the shared results modal so the host can see which
       // guest was the problem.

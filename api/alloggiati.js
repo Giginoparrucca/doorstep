@@ -1555,7 +1555,7 @@ export default async function handler(req, res) {
       // guests fits well within PostgREST's limits.
       const inList = idList.map(x => `"${x}"`).join(',');
       const ownRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at`,
+        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at,alloggiati_status,filed_at`,
         { headers: { ...supabaseAuthHeaders(SERVICE_KEY) } },
       );
       if (!ownRes.ok) throw new Error(`checkins lookup ${ownRes.status}`);
@@ -1566,6 +1566,14 @@ export default async function handler(req, res) {
       if (found.some(c => c.is_test !== false || c.deleted_at)) return res.status(400).json({ error: 'Test or deleted check-ins cannot be filed', error_code: 'test_checkin_excluded' });
       const alien = found.find(c => c.property_id !== propertyId);
       if (alien) return res.status(403).json({ error: 'A checkin does not belong to this property' });
+      // Round 83 (audit, open since 30 Nov): never file a guest twice. The page
+      // filters filed guests out, but the server must not rely on it — refuse the
+      // whole batch before Test/Send if any check-in is already filed.
+      const filedIds = new Set(found.filter(c => c.alloggiati_status === 'filed' || c.filed_at).map(c => c.id));
+      if (filedIds.size) {
+        const rowsFiled = rowsIn.map((r, i) => (r.checkin_ids || []).some(id => filedIds.has(id)) ? i + 1 : null).filter(Boolean);
+        return res.status(409).json({ error: 'Some guests are already filed with Alloggiati — nothing was sent.', error_code: 'already_filed', rows: rowsFiled });
+      }
     } catch (e) {
       console.warn('[alloggiati] send: ownership check failed:', e.message);
       return res.status(500).json({ error: 'Ownership check failed' });

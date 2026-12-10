@@ -254,7 +254,9 @@ ${propertyContext || 'No property data available.'}${stayCtx}${weatherCtx}${serv
   try {
     // Round 80: primary model, or the backup when the primary is retired or
     // unavailable — decided on the HTTP status, before anything is streamed.
-    const ask = () => callClaude({ apiKey: process.env.ANTHROPIC_API_KEY, base: requestBody, onBackup: onAiBackup });
+    // Round 83: within the 60 s function limit a silent primary yields to the backup
+    // (stream: 20 s to start; plain answer: 25 s).
+    const ask = () => callClaude({ apiKey: process.env.ANTHROPIC_API_KEY, base: requestBody, onBackup: onAiBackup, primaryTimeoutMs: useStream ? 20000 : 25000 });
     let upstream = (await ask()).response;
 
     // If the provider account disables search, preserve basic guest assistance

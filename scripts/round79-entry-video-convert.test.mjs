@@ -54,13 +54,15 @@ function world(o = {}) {
       const who = { 'Bearer anna': ANNA, 'Bearer bruno': BRUNO, 'Bearer admin': ADMIN, 'Bearer expired': ANNA }[init.headers.Authorization];
       return who ? json({ id: who }) : json({ msg: 'bad jwt' }, 401);
     }
-    if (u.pathname === '/rest/v1/property_entry_steps' && method === 'GET') return json(o.noStep ? [] : [step]);
+    if (u.pathname === '/rest/v1/property_entry_steps' && method === 'GET') return json(o.noStep || step.gone ? [] : [step]);
     if (u.pathname === '/rest/v1/properties') return json([{ owner_id: ANNA, deleted_at: null }]);
     if (u.pathname === '/rest/v1/rpc/host_can_write') return json(o.readOnly ? false : true);
     if (u.pathname === '/rest/v1/property_entry_steps' && method === 'PATCH') {
       const patch = JSON.parse(body);
       if ('convert_started_at' in patch && Object.keys(patch).length === 1 && patch.convert_started_at) return json(o.lostClaim ? [] : [{ id }]);
-      if (patch.media_status === 'ready' && o.deletedMeanwhile) return json([]);
+      if (patch.media_status === 'ready' && o.deletedMeanwhile) { step.gone = true; return json([]); }
+      if (patch.media_status === 'ready' && o.finalPatchDown) return json({ message: 'db down' }, 503);
+      if (patch.media_status === 'ready' && o.finishedElsewhere) { Object.assign(step, { media_status: 'ready', source_path: null }); return json([]); }
       Object.assign(step, patch); return json([{ id }]);
     }
     const m = /^\/storage\/v1\/object\/entry-media(?:\/(.+))?$/.exec(u.pathname);
@@ -147,6 +149,21 @@ await ok('storage upload outage or missing ffmpeg: claim released, still process
 await ok('step deleted by the host during conversion: the new files are removed', async () => {
   const w = world({ deletedMeanwhile: true }); const r = await call(w);
   assert.equal(r.status, 410); assert.equal(w.store.size, 0);
+});
+
+await ok('Round 83: final database update fails → nothing deleted, claim released, original kept for a retry', async () => {
+  const w = world({ finalPatchDown: true }); const r = await call(w);
+  assert.equal(r.status, 502); assert.equal(w.step.media_status, 'processing'); assert.equal(w.step.convert_started_at, null, 'claim released');
+  assert.ok(w.store.has(w.step.source_path), 'original kept');
+  assert.equal(w.calls.filter(c => c.method === 'DELETE').length, 0, 'no storage delete');
+});
+
+await ok('Round 83: step still exists but was finished by another run → its files are not touched', async () => {
+  const w = world({ finishedElsewhere: true }); const before = new Set(w.store.keys()); const r = await call(w);
+  assert.equal(r.status, 409);
+  assert.equal(w.calls.filter(c => c.method === 'DELETE').length, 0, 'no storage delete');
+  assert.ok(w.store.has(`${P}/${sid(1)}.mp4`), 'published video still there');
+  for (const k of before) assert.ok(w.store.has(k));
 });
 
 await ok('health check: converter starts (ffmpeg -version) / missing, without auth or any step', async () => {

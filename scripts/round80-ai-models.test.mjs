@@ -61,6 +61,27 @@ await ok('retired primary (404): the same request once on the backup with its se
   assert.deepEqual(seen, [{ primary: 'claude-sonnet-5-5', backup: 'claude-opus-5-5', reason: 'model_not_found', backupOk: true }]);
 });
 
+await ok('Round 83: a primary that never answers is aborted at its deadline and the backup answers; one that answers in time is never aborted later', async () => {
+  const signals = [];
+  const hang = (url, init) => new Promise((_, reject) => { signals.push(init.signal); init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+  let n = 0; const seen = [];
+  const fetchImpl = async (url, init) => (++n === 1 ? hang(url, init) : res(200, { content: [{ type: 'text', text: 'backup' }] }));
+  const t0 = Date.now();
+  const out = await M.callClaude({ base: { messages: [] }, apiKey: 'k', fetchImpl, env: {}, primaryTimeoutMs: 60, onBackup: e => seen.push(e) });
+  assert.ok(Date.now() - t0 < 2000, 'did not wait for the function limit');
+  assert.equal(out.model, 'claude-opus-5-5'); assert.equal(out.reason, 'timeout'); assert.equal(out.response.status, 200);
+  assert.equal(signals[0].aborted, true, 'primary request aborted'); assert.equal(seen[0].reason, 'timeout');
+  // A fetch that ignores the signal entirely is still left behind at the deadline.
+  n = 0; const deaf = async () => (++n === 1 ? new Promise(() => {}) : res(200, {}));
+  assert.equal((await M.callClaude({ base: { messages: [] }, apiKey: 'k', fetchImpl: deaf, env: {}, primaryTimeoutMs: 60 })).reason, 'timeout');
+  // In time: the signal stays untouched after the deadline (a stream body is not cut).
+  let sig; const quick = async (url, init) => { sig = init.signal; return res(200, {}); };
+  const ok1 = await M.callClaude({ base: { messages: [], stream: true }, apiKey: 'k', fetchImpl: quick, env: {}, primaryTimeoutMs: 40 });
+  await new Promise(r => setTimeout(r, 120));
+  assert.equal(ok1.backupUsed, false); assert.equal(sig.aborted, false, 'not aborted after the response started');
+  assert.deepEqual({ ...M.PRIMARY_TIMEOUT_MS }, { stream: 20000, plain: 45000 });
+});
+
 await ok('a request error (bad image) is not retried; network failure is; both failing → the backup failure, one retry only', async () => {
   let a = anthropic([() => res(400, { error: { type: 'invalid_request_error', message: 'image too large' } })]);
   let out = await M.callClaude({ base: { messages: [] }, apiKey: 'k', fetchImpl: a.fetchImpl, env: {} });

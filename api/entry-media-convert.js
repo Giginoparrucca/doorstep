@@ -207,11 +207,25 @@ export default async function handler(req, res, deps = {}) {
     // 7. Ready; the original is cleared (purge queue) and removed.
     const done = await rest(`property_entry_steps?id=eq.${stepId}&media_status=eq.processing`, { method: 'PATCH', headers: { Prefer: 'return=representation' },
       body: JSON.stringify({ media_status: 'ready', source_path: null, convert_started_at: null, media_path: target, poster_path: posterOk ? posterPath : null }) });
-    const rows = done.ok ? await done.json() : null;
+    if (!done.ok) {
+      // Round 83: the update itself failed (database hiccup). Nothing is deleted:
+      // the claim is released and the original kept, so a retry can finish
+      // (the outputs are upserted again under the same names).
+      await release();
+      return res.status(502).json({ error: 'Update failed' });
+    }
+    const rows = await done.json().catch(() => null);
     if (!rows || !rows.length) {
-      // Deleted by the host meanwhile: drop what we just wrote.
-      await removeObjects([target, posterPath, step.source_path].filter(Boolean));
-      return res.status(done.ok ? 410 : 502).json({ error: done.ok ? 'Step removed' : 'Update failed' });
+      // No row updated. Files are removed only when the step is really gone;
+      // if it still exists (e.g. another run already finished it) its files
+      // may be in use, so nothing is touched.
+      const chk = await rest(`property_entry_steps?id=eq.${stepId}&select=id`);
+      const still = chk.ok ? await chk.json().catch(() => null) : null;
+      if (Array.isArray(still) && still.length === 0) {
+        await removeObjects([target, posterPath, step.source_path].filter(Boolean));
+        return res.status(410).json({ error: 'Step removed' });
+      }
+      return res.status(409).json({ error: 'Step changed meanwhile' });
     }
     await removeObjects([step.source_path]);
     return res.status(200).json({ status: 'ready', duration: Math.round(out.duration * 10) / 10 });

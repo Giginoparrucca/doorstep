@@ -11959,9 +11959,11 @@ function _ageAtArrival(c) {
   const dob = new Date(String(c.date_of_birth).split('T')[0]);
   const arr = new Date(String(c.arrival_date).split('T')[0]);
   if (isNaN(dob) || isNaN(arr)) return null;
-  let age = arr.getFullYear() - dob.getFullYear();
-  const m = arr.getMonth() - dob.getMonth();
-  if (m < 0 || (m === 0 && arr.getDate() < dob.getDate())) age--;
+  // Round 83: date-only strings parse as UTC midnight, so compare in UTC —
+  // local getters shift a day west of UTC (a birthday eve counted as the birthday).
+  let age = arr.getUTCFullYear() - dob.getUTCFullYear();
+  const m = arr.getUTCMonth() - dob.getUTCMonth();
+  if (m < 0 || (m === 0 && arr.getUTCDate() < dob.getUTCDate())) age--;
   return age;
 }
 

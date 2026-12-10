@@ -294,4 +294,14 @@ window.ADMIN_I18N_DICT = [
   ['Turismatica reminder (Umbria)', 'Promemoria Turismatica (Umbria)'], ['On the 1st of each month, hosts with guests in the previous month get an email: upload one file per day in date order and submit the month by the 5th.', 'Il 1° di ogni mese gli host con ospiti nel mese precedente ricevono un’email: caricare un file per giorno in ordine di data e fare la comunicazione mensile entro il 5.'],
   ['Reminder status unavailable.', 'Stato del promemoria non disponibile.'], ['No properties in Umbria.', 'Nessuna proprietà in Umbria.'], ['Last reminder', 'Ultimo promemoria'], ['never', 'mai'], ['Send test', 'Invia prova'],
   ['Test reminder sent to this property’s owner.', 'Promemoria di prova inviato al proprietario di questa struttura.'], ['The test reminder could not be sent.', 'Non è stato possibile inviare il promemoria di prova.'],
+  // 10 Dec 2026 — Round 84: Ops → Referral program; «Segnalato da» chip in Utenti.
+  ['Referral program', 'Programma referral'], ['Each host who joins through a link and whose first real guest is filed automatically earns 2 free months for both hosts. Invite a requesting person from Utenti as usual.', 'Ogni host che si iscrive tramite un link e il cui primo ospite reale viene inviato in automatico fa guadagnare 2 mesi gratuiti a entrambi gli host. Invita chi ha fatto richiesta da Utenti, come sempre.'],
+  ['Referrals', 'Segnalazioni'], ['Qualified', 'Qualificate'], ['Months banked', 'Mesi accumulati'], ['Months applied', 'Mesi applicati'],
+  ['Referrals unavailable.', 'Segnalazioni non disponibili.'], ['No referrals yet.', 'Nessuna segnalazione per ora.'],
+  ['Request received', 'Richiesta ricevuta'], ['Invite sent', 'Invito inviato'], ['Account created', 'Account creato'], ['Qualified ✓', 'Qualificato ✓'], ['Rejected', 'Rifiutato'],
+  ['months banked', 'mesi accumulati'], ['months applied', 'mesi applicati'], ['months voided', 'mesi annullati'],
+  ['Referred by', 'Segnalato da'], ['requested on', 'richiesta del'], ['First automatic filing', 'Primo invio automatico'], ['Referrer', 'Segnalatore'], ['Invited host', 'Host invitato'],
+  ['referral months, added at launch', 'mesi referral, aggiunti al lancio'], ['Reject', 'Rifiuta'], ['Reason for rejecting', 'Motivo del rifiuto'], ['Reason (required)', 'Motivo (obbligatorio)'], ['Confirm rejection', 'Conferma rifiuto'],
+  ['Months not yet applied will be voided for both hosts.', 'I mesi non ancora applicati verranno annullati per entrambi gli host.'], ['This referral will no longer be able to qualify.', 'Questa segnalazione non potrà più qualificarsi.'],
+  ['Write the reason for rejecting.', 'Scrivi il motivo del rifiuto.'], ['Referral rejected.', 'Segnalazione rifiutata.'], ['Rejection failed: nothing was changed.', 'Rifiuto non riuscito: nessuna modifica fatta.'],
 ];

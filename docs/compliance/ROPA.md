@@ -516,6 +516,49 @@ evidence:
   - admin-contacts.js
 ```
 
+### 15. Referral program (Programma referral «Invita un host»)
+
+Round 84. A host shares a personal link; the person who opens it asks for access (name, e-mail, phone). When that person becomes a host and their first real guest is filed automatically with the Police receipt, both hosts earn 2 free months. The referrer sees only the first name and the status of each person they invited.
+
+```yaml
+id: referral-program
+role: controller (WelcomeBnB)
+purpose:
+  - Let hosts invite other hosts, contact the people who ask for access, and give both hosts the free months they earned
+data_subjects:
+  - Hosts (referrers and referred hosts)
+  - People who ask for access through a link (prospects)
+personal_data:
+  - Request - name, e-mail, phone (prospect); who referred them; date
+  - Referral - status (requested, invited, registered, qualified, rejected), qualifying check-in id and date (no guest data is copied), rejection reason written by the admin
+  - Rewards - months per host and their state (banked, applied, void); billing event when applied
+  - Shown to the referrer - first name and status only; never e-mail, phone or surname
+recipients:
+  - Sub-processors - Supabase, Vercel, Resend (alert e-mail to the admin with the request details; e-mail to the referrer with the first name only)
+international_transfers:
+  - Resend (see sub-processors table)
+retention:
+  - Referrals and rewards - with the host account (billing evidence, as activity 13)
+  - The prospect's contact row - as activity 14 (until the admin deletes it)
+security_measures:
+  - Tables reachable only by the server (service role) - row-level security; hosts read only their own code row and a summary through a function limited to their own referrals with first names
+  - Rewards append-only (no delete for any role); qualification needs the server-only filing method AND the immutable autofile log row AND the receipt
+  - The request page answers the same in every case (no account enumeration), has a honeypot and rate limits per address and per code; logs carry outcomes and counts only
+  - Admin list and rejection through the admin endpoint (caller JWT, is_admin), journalled; rejection needs a reason
+legal_basis:
+  - Art. 6(1)(b) steps at the prospect's request prior to a contract (contacting them, activating the account) and performance of the contract with the hosts (the free months)
+  - Art. 6(1)(f) legitimate interest in showing the referrer the first name and status of the people they invited (open question for the lawyer)
+evidence:
+  - supabase/migrations/20261210120000_round84_referrals.sql
+  - api/_referral-request.js
+  - api/_referral-tick.js
+  - api/_admin-referrals.js
+  - invito.html
+  - host-referral.js
+  - admin-referrals.js
+  - legal/CONDIZIONI_GENERALI_v2.md
+```
+
 ## Owner decisions collected from this register
 
 1. ~~**Retention periods**~~ — decided 18 Nov 2026 (Round 76): Annex B of the host agreement, `docs/compliance/RETENTION_POLICY.md`, enforced by the jobs cited above. Only the iReservation comparison reports (activity 7) remain without a limit while that integration is owner-only.
@@ -524,5 +567,6 @@ evidence:
 4. **HIGH-GDPR-3:** accept the residual risk or add an 18+ confirmation to the consent card.
 5. **Controller/processor framing** above, and the legitimate-interest balancing for Q&A reuse and analytics.
 6. **Prospects who never sign up** (activity 14, Round 77): kept until the admin deletes them. A future round should set a limit for unanswered prospects (for example 24 months from the last note or change), as for the rest of the retention policy.
+7. **Referral program** (activity 15, Round 84): publish Terms v2 (art. 4.9, re-acceptance by the hosts who accepted v1) after the lawyer's answers in docs/legal/README.md; confirm that showing the referrer the first name and status is acceptable.
 
 Round 66 completion update: entry exceptions now check current authenticated owner/admin identity in the database. Admin exceptions write the existing impersonation log and immutable booking audit atomically; failed auditing blocks the mutation. Host status is projected by `api/_entry-host-state.js` without guest records or codes in the response. Existing retention decisions above remain owner decisions.

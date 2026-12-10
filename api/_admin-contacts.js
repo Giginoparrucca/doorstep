@@ -95,11 +95,14 @@ export async function handleContactsAction(action, body = {}, { actor = 'admin',
     let billing = {}, billingError = null;
     try { billing = ids.length ? ((await deps.billing(ids, new Date(now))).byOwner || {}) : {}; } catch (e) { billingError = 'billing_unavailable'; }
     const userBy = new Map(users.map(u => [u.id, u]));
+    // Round 84: «Segnalato da» — the referrer's contact name (or login e-mail).
+    const byUser = new Map(contacts.filter(c => c.user_id).map(c => [c.user_id, c]));
+    const referrer = uid => { if (!uid) return null; const r = byUser.get(uid), u = userBy.get(uid); return (r && (r.full_name || r.email)) || (u && u.email) || String(uid).slice(0, 8); };
     const rows = contacts.map(c => {
       const own = c.user_id ? props.filter(p => p.owner_id === c.user_id) : [];
       const mine = notes.filter(n => n.contact_id === c.id);
       const u = c.user_id ? userBy.get(c.user_id) : null;
-      return { ...c, account: !!c.user_id, login_email: u ? u.email || null : null, last_login_at: u ? u.last_sign_in_at || null : null,
+      return { ...c, referred_by_label: referrer(c.referred_by_user_id), account: !!c.user_id, login_email: u ? u.email || null : null, last_login_at: u ? u.last_sign_in_at || null : null,
         properties: own.map(p => ({ id: p.id, name: p.name || '—', test: !!p.is_test })),
         status: contactStatus(c, billing[c.user_id], now), billing: c.user_id ? billing[c.user_id] || null : null,
         notes: mine.slice(0, 100), last_note_at: mine.length ? mine[0].created_at : null };

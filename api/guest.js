@@ -106,6 +106,7 @@ import { propertyIsReadOnly, readOnlyBody } from './_billing.js';
 import { takeAll, LIMITS } from './_rate-limit.js';
 import { notifyHostForChatInsert } from './_notify-host.js';
 import { handleHostTerms } from './_host-terms.js';
+import { handleReferralRequest } from './_referral-request.js';
 import { createRequire } from 'node:module';
 
 // Round 49 Phase 4 — pulls autofileDueAt + the record builder lib so
@@ -135,6 +136,9 @@ export default async function handler(req, res) {
   // Round 69 — host terms (status / request_code / accept), via the
   // /api/host-terms rewrite; host JWT, not a guest token.
   if (req.query?.host_terms === '1') return handleHostTerms(req, res);
+  // Round 84 — public «Richiedi accesso» from a host's referral link, via the
+  // /api/referral-request rewrite; no guest token (anonymous form, rate limited).
+  if (req.query?.referral_request === '1') return handleReferralRequest(req, res);
 
   // Token auth. Everything below trusts only the token payload.
   const auth = req.headers['authorization'] || req.headers['Authorization'];

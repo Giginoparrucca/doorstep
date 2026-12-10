@@ -80,3 +80,11 @@ When and how WelcomeBnB sends to the Police does not change: only one extra colu
 - **Risk:** a friend who never turns on automatic filing never qualifies. The card says so plainly so nobody feels cheated.
 - **Risk:** the referrer sees the referred person's first name and status; covered by the request-page notice and the lawyer question.
 - **Company status:** nothing in this round may show a company name, P.IVA or «S.r.l.».
+
+## Implementation notes (Claude, 10 December 2026)
+
+- **One migration for the whole Round** (`20261210120000_round84_referrals.sql`), so Daniele approves one production change: Phase 1 tables and functions, plus `referral_apply_rewards` (Phase 4) and the admin-log actions (Phase 3).
+- **Qualification is stricter than specified:** besides `filing_method = 'portal_autofile'` and the receipt, the check-in must appear in an immutable `alloggiati_filing_log` row with trigger `autofile` and outcome `filed`. The reason: hosts can update their own check-ins and upload a receipt from the browser. A database trigger now also refuses any portal filing method written by a host.
+- **Lancia:** `billing_launch` is unchanged. Most hosts already have a subscription row, which the launch skips. Instead, the preview shows each host's banked referral months, and a real launch calls `referral_apply_rewards` right after. The ten-minute tick retries, and applying is idempotent. Months are added one reward at a time, so several rewards that cross a month-end can lose a day (31 Aug + 2 = 31 Oct, but 30 Sep + 2 = 30 Nov).
+- **Request page:** `/invito.html?ref=CODE`. The alert links to admin «Utenti», where the contact appears with «Segnalato da». Rate limits: 5 per address per hour, 20 per day, 30 per code per day. Too many attempts answer «Troppi tentativi», which still reveals nothing about accounts.
+- **Terms:** v1 has 14 acceptances in production, so the clause is in a **draft** `legal/CONDIZIONI_GENERALI_v2.md` (art. 4.9). It is **not published**: publishing makes those 14 hosts accept again, needs 30 days' notice (art. 14.1), and waits for the lawyer's answers (`docs/legal/README.md`).

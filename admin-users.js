@@ -102,7 +102,7 @@
   }
   const ACTIVITY = { active: ['Attivo', 'green', 0], slowing: ['In calo', 'amber', 1], inactive: ['Inattivo', 'red', 2], never: ['Mai usato', 'grey', 3] };
   const STATUS = { invited: 'Invitato · non ancora registrato', registered: 'Registrato · nessuna struttura', active_account: '' };
-  const TONE = { green: ['#ECFDF3', '#027A48'], amber: ['#FFFAEB', '#B54708'], red: ['#FEF3F2', '#B42318'], grey: ['#F2F4F7', '#475467'] };
+  const TONE = { green: ['#ECFDF3', '#027A48'], amber: ['#FFFAEB', '#B54708'], red: ['#FEF3F2', '#B42318'], grey: ['#F2F4F7', '#475467'], blue: ['#EFF8FF', '#175CD3'] };
   const chip = (text, tone, attr = '') => `<span ${attr} style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:600;background:${TONE[tone][0]};color:${TONE[tone][1]};white-space:nowrap;">${esc(text)}</span>`;
 
   // Terms are accepted per account (Round 69/76): version and date, and the
@@ -288,7 +288,7 @@
     const subProps = props ? `<div class="u-sub"><span data-i18n-skip>${props}</span></div>` : (u ? (STATUS[u.status] ? `<div class="u-sub">${esc(STATUS[u.status])}</div>` : '') : '<div class="u-sub">Nessun account</div>');
     const main = `<td class="u-main" style="min-width:160px;"><div class="u-who"><div class="u-nameline">
       <button type="button" data-users-open="${esc(p.key)}" onclick="UsersAdmin.openPerson('${esc(p.key)}')" style="border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--warm, #1849A9);cursor:pointer;text-align:left;overflow-wrap:anywhere;"><span data-i18n-skip>${esc(nameOf(p))}</span></button>
-      ${acts ? `<span class="u-icons">${acts}</span>` : ''}${u && u.is_admin ? chip('Admin', 'grey') : ''}${u && u.is_test ? chip('Test', 'grey') : ''}</div>
+      ${acts ? `<span class="u-icons">${acts}</span>` : ''}${u && u.is_admin ? chip('Admin', 'grey') : ''}${u && u.is_test ? chip('Test', 'grey') : ''}${c && c.referred_by_label ? `<span data-referred-chip style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:600;background:${TONE.blue[0]};color:${TONE.blue[1]};white-space:nowrap;">Segnalato da <span data-i18n-skip>${esc(c.referred_by_label)}</span></span>` : ''}</div>
       ${subMail}${subProps}</div></td>`;
     const reg = u ? (u.registered_at ? esc(fmt(u.registered_at)) : `<span style="color:var(--ink-soft);">invitato il ${esc(fmt(u.invited_at))}</span><div style="font-size:0.72rem;color:#B54708;">senza password</div>`) : none;
     let next = '';

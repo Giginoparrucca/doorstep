@@ -23,6 +23,7 @@ import { auditFirst, auditAfter, recordAdminEvent, AUDIT_UNAVAILABLE } from './_
 import { sendHostEmail, hostAccountEmail } from './_notify-host.js';
 import { handleAiModelsAction } from './_ai-events.js';
 import { handleTurismaticaAction } from './_turismatica-reminder.js';
+import { handleReferralsAction } from './_admin-referrals.js';
 
 const require = createRequire(import.meta.url);
 const HostHealth = require('../lib/host-health.js');
@@ -174,6 +175,19 @@ function billingDeps(deps = {}) {
 
 // Round 67 Phase 5 — journal writer (injectable for tests).
 // Round 77 — host contacts (service role; RLS on with no policies).
+function referralsDeps(deps = {}) {
+  if (deps.referrals) return deps.referrals;
+  const f = deps.fetch || globalThis.fetch;
+  return {
+    rpc: async (fn, args) => {
+      const r = await f(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(args), signal: AbortSignal.timeout(15000) });
+      if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(`rpc ${fn} ${r.status}${/not found/i.test(t) ? ' not found' : ''}`); }
+      return r.json();
+    },
+    getAll: path => sbGetAll(path, deps),
+  };
+}
 function contactsDeps(deps = {}) {
   if (deps.contacts) return deps.contacts;
   const f = deps.fetch || globalThis.fetch;
@@ -353,6 +367,23 @@ export default async function handler(req, res, deps = {}) {
       if (action === 'turismatica_reminder_test' && !(await audit.first(ev))) return res.status(AUDIT_UNAVAILABLE.status).json(AUDIT_UNAVAILABLE.body);
       const out = await handleTurismaticaAction(action, req.body || {}, { get: path => sbGet(path, deps), send: deps.sendEmail, ownerEmail: deps.ownerEmail });
       await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(out.audit || {}) } });
+      return res.status(out.status).json(out.body);
+    }
+    // Round 84 — «Referral» box: list (read) and reject with a reason (journalled before it runs).
+    if (action === 'referrals_list' || action === 'referrals_reject') {
+      const body = req.body || {};
+      const write = action === 'referrals_reject';
+      const ev = { ...who, action, targetTable: 'referrals', targetId: /^[0-9a-f-]{36}$/i.test(String(body.id || '')) ? body.id : null };
+      if (write) {
+        const gate2 = await (deps.take || take)('admin_contacts', gate.user.id, { limit: 300 }, { fetch: deps.fetch });
+        if (gate2 && gate2.ok === false) return res.status(429).json({ error: 'Troppe modifiche in poco tempo: riprova tra qualche minuto.' });
+      }
+      if (write && !(await audit.first(ev))) return res.status(AUDIT_UNAVAILABLE.status).json(AUDIT_UNAVAILABLE.body);
+      let out;
+      try { out = await handleReferralsAction(action, body, { actor: gate.user.email || gate.user.id, deps: referralsDeps(deps) }); }
+      catch (e) { if (write) await audit.after({ ...ev, outcome: 'error' }); throw e; }
+      const a = out.audit || {};
+      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(a.rows !== undefined ? { rows: a.rows } : {}), ...(a.voided !== undefined ? { voided: a.voided, applied_kept: a.applied_kept } : {}) } });
       return res.status(out.status).json(out.body);
     }
     if (action === 'users_overview') {

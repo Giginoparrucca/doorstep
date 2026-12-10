@@ -51,3 +51,12 @@ Round 72 added the economic conditions to the v1 draft (`legal/CONDIZIONI_GENERA
 4. Is **"IVA inclusa"** the correct price display for both private hosts (consumers) and business hosts with a partita IVA?
 
 Also note: the trial end date is deliberately *communicated* (email + console) and never promised as "30 days from signing" (Art. 4.1): existing hosts get the date Daniele sets at launch (≥ 7 days' notice), new hosts 30 days from activation.
+
+## Questions for the lawyer (Round 84 — referral program «Invita un host»)
+
+Draft clause: `legal/CONDIZIONI_GENERALI_v2.md` art. 4.9 (not published; v1 has been accepted by 14 hosts, so the clause needs a new version with re-acceptance, announced 30 days ahead under art. 14.1). Please confirm or correct:
+
+1. **Referrer sees the invited person's first name and status** (requested / invited / registered / active / not valid). Is legitimate interest (art. 6(1)(f)) enough, with the notice on the request page («All'host che ti ha invitato mostriamo solo il tuo nome di battesimo e lo stato della richiesta»), or is consent needed?
+2. Does **voiding unused months in case of abuse** (art. 4.9, last sentence) need to be listed in art. 16 (specific approval) as a clause in the Provider's favour?
+3. Are **free months with no cash value**, accumulated before payments start, a prize or promotion under the DPR 430/2001 rules (concorsi e operazioni a premio), or a simple contractual discount?
+4. Is the **privacy notice on the request page** (`invito.html`) sufficient for a prospect who leaves name, e-mail and phone, before any account exists?

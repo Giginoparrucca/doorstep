@@ -44,6 +44,8 @@
 --                                 once. Returns only the newly qualified.
 --   referral_reject(id, reason, actor)   service role: rejected with a reason;
 --                                 banked rewards voided (applied ones kept).
+--   referral_apply_rewards(now, actor)   service role: after the launch, adds
+--                                 banked months to the last free day (see below).
 --
 -- Retention: kept with the host account (ROPA «Programma referral», Phase 6).
 -- Re-runnable. Rollback:
@@ -52,7 +54,7 @@
 --     public.referral_my_summary(), public.referral_banner(text),
 --     public.referral_request(text, text, text, text), public.referral_sync(),
 --     public.referral_qualify(uuid), public.referral_reject(uuid, text, text),
---     public.referral_new_code(), public.referral_rewards_guard();
+--     public.referral_apply_rewards(timestamptz, text), public.referral_new_code(), public.referral_rewards_guard();
 --   drop table public.referral_rewards, public.referrals, public.referral_codes;
 --   alter table public.host_contacts drop column referred_by_user_id;
 --   restore the previous billing_events / admin_access_events action checks.
@@ -360,12 +362,64 @@ begin
   return jsonb_build_object('ok', true, 'previous_status', v_status, 'voided', v_voided, 'applied_kept', v_applied);
 end $$;
 
+-- Applying earned months (Phase 4). Before the launch (billing_settings.launch_at
+-- empty or in the future) every reward stays «banked». After it, each banked
+-- reward of a qualified referral adds its calendar months to the host's last
+-- free day: paid_until if the host has ever paid, else trial_ends_at; a day
+-- already past counts from yesterday (the months are never lost on a lapsed
+-- trial). Free-for-life, cancelled, admin or row-less hosts keep it banked.
+-- Each application: one billing_events «referral_reward_applied» row and the
+-- reward marked applied, in the same transaction. Idempotent.
+create or replace function public.referral_apply_rewards(p_now timestamptz default now(), p_actor text default 'system') returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_catalog as $$
+declare
+  s public.billing_settings; w public.referral_rewards; sub public.host_subscriptions;
+  v_today date; v_base date; v_new date; v_field text; v_old timestamptz; v_newts timestamptz;
+  v_applied int := 0; v_kept int := 0; v_out jsonb := '[]'::jsonb;
+begin
+  select * into s from public.billing_settings where id = 1;
+  if s.launch_at is null or s.launch_at > p_now then
+    return jsonb_build_object('prelaunch', true, 'applied', 0, 'kept_banked', (select count(*) from public.referral_rewards where status = 'banked'));
+  end if;
+  v_today := (p_now at time zone 'Europe/Rome')::date;
+  for w in select r.* from public.referral_rewards r join public.referrals f on f.id = r.referral_id
+            where r.status = 'banked' and f.status = 'qualified' order by r.created_at, r.id for update of r skip locked loop
+    select * into sub from public.host_subscriptions where user_id = w.user_id for update;
+    if not found or sub.status in ('free_forever', 'canceled')
+       or exists (select 1 from public.admin_users a join auth.users u on lower(u.email) = lower(a.email) where u.id = w.user_id) then
+      v_kept := v_kept + 1; continue;
+    end if;
+    if sub.paid_until is not null then
+      v_field := 'paid_until'; v_old := sub.paid_until;
+    else
+      v_field := 'trial_ends_at'; v_old := sub.trial_ends_at;
+    end if;
+    v_base := greatest(coalesce(((v_old - interval '1 microsecond') at time zone 'Europe/Rome')::date, v_today - 1), v_today - 1);
+    v_new := (v_base + make_interval(months => w.months))::date;
+    v_newts := public.billing_day_start(v_new + 1);
+    if v_field = 'paid_until' then
+      update public.host_subscriptions set paid_until = v_newts, updated_at = now() where user_id = w.user_id;
+    else
+      update public.host_subscriptions set trial_ends_at = v_newts, updated_at = now() where user_id = w.user_id;
+    end if;
+    insert into public.billing_events (user_id, actor, action, old_value, new_value, reason)
+    values (w.user_id, coalesce(nullif(p_actor, ''), 'system'), 'referral_reward_applied',
+      jsonb_build_object(v_field, v_old),
+      jsonb_build_object(v_field, v_newts, 'last_free_day', v_new, 'months', w.months, 'role', w.role),
+      'referral ' || w.referral_id);
+    update public.referral_rewards set status = 'applied', applied_at = p_now where id = w.id;
+    v_applied := v_applied + 1;
+    v_out := v_out || jsonb_build_object('user_id', w.user_id, 'referral_id', w.referral_id, 'role', w.role, 'field', v_field, 'last_free_day', v_new);
+  end loop;
+  return jsonb_build_object('prelaunch', false, 'applied', v_applied, 'kept_banked', v_kept, 'rewards', v_out);
+end $$;
+
 revoke all on function public.referral_new_code(), public.referral_my_code(), public.referral_my_summary(),
   public.referral_banner(text), public.referral_request(text, text, text, text), public.referral_sync(),
-  public.referral_qualify(uuid), public.referral_reject(uuid, text, text),
+  public.referral_qualify(uuid), public.referral_reject(uuid, text, text), public.referral_apply_rewards(timestamptz, text),
   public.referral_rewards_guard(), public.checkins_filing_method_guard() from public, anon, authenticated;
 grant execute on function public.referral_my_code(), public.referral_my_summary(), public.referral_banner(text) to authenticated, service_role;
 grant execute on function public.referral_request(text, text, text, text), public.referral_sync(),
-  public.referral_qualify(uuid), public.referral_reject(uuid, text, text) to service_role;
+  public.referral_qualify(uuid), public.referral_reject(uuid, text, text), public.referral_apply_rewards(timestamptz, text) to service_role;
 
 commit;

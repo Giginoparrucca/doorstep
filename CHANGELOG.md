@@ -25,6 +25,9 @@ Newest entries at the top of each section.
 - **Phase 3 — smaller defects (each reproduced by a test that fails on the old code):** (a) converter: a failed final database update no longer deletes the original and the output — claim released, original kept for a retry; files are removed only when the step is really gone (a step finished meanwhile by another run is left untouched, 409); (b) guest check-in steps: the query reads only the shared steps and this room's (≤ 10 + 5 by the database limits) instead of the whole property with a 100-row cut-off; (c) `callClaude`: a primary that does not start answering within 20 s (stream) / 45 s (other; chat 25 s) is aborted and the backup answers (`reason: timeout`, alert as for other backups); a started stream is never cut; (d) tourist-tax age at arrival computed on UTC calendar dates (a host browser west of UTC counted a 14th-birthday eve as 14). Tests: `round79-entry-video-convert` (+2), `round78-guest-steps` (+1), `round80-ai-models` (+1), new `round83-tax-age-timezone` (UTC, New York, Honolulu, Auckland).
 - **Phase 4 — privacy export/erasure:** `api/_admin-dsar.js` reads every matching record page by page (500 per page) instead of fixed 200/500/1000 caps; phone matches are loaded in 100-id batches instead of the first 200. A safety bound of 10 000 rows per category marks the export `complete: false` with `truncated` (red banner in the admin tab, in the audit) and refuses erasure, preview included (409 `subject_too_large`) — never a partial erase. `DSAR_RUNBOOK.md` updated. Tests: new `round83-dsar-completeness` (1 250 check-ins, 2 300 chat lines, 450 phone matches, 760 document matches; bound → flag + refusal, 0 erase calls), `round67-dsar-browser` extended.
 - **No database migration** in this Round (the private bucket is storage configuration, created on 9 Dec).
+- **Tests:** local `npm run test:all` **PASS 193 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 194 / FAIL 0 / SKIP 0**.
+- **Shipped:** PR #376 merged as `b9f6672`. Production build log: «ffmpeg artifact verified and installed: ffmpeg version n8.1.4-6-gb017be31ff-20261209»; production health `{"converter":"present","version":"n8.1.4-6-gb017be31ff-20261209"}`; production `host-console.html` and `admin-dsar.js` identical to main; `npm run test:live` (convert smoke now asserts version n8) **PASS 5 / FAIL 0 / SKIP 5**. No migration, so the schema-drift count is unchanged (54/54). **Round 83 closed.**
+- **Optional check for Daniele:** upload a short phone video as a check-in step on «Test» and confirm it plays for the guest (first real conversion with 8.1.4 in production).
 
 ### Round 82 — No duplicate guests in a booking (Claude, from 7 December 2026)
 
@@ -1876,11 +1879,11 @@ Daniele confirmed on 9 December 2026. Specification: `PLAN_round83_audit_fixes.m
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Alloggiati re-filing guard | implemented on `round83` (`6148712`) — Claude | Server refuses already-filed check-ins before Test/Send. |
-| 2 — ffmpeg | implemented on `round83` (`106b27d`) — Claude | Current release, checksum-verified; input hardening; version checked after deploy. |
-| 3 — Smaller defects | implemented on `round83` (`e5e76b7`) — Claude | Video retry on DB failure; room steps without a property-wide cap; AI primary deadline; tax age in UTC. |
-| 4 — Privacy export/erasure completeness | implemented on `round83` (`3669576`) — Claude | All matching records; explicit flag, no partial erasure. |
-| 5 — Tests and close | in-progress — Claude | Full suite, CI, live smoke. |
+| 1 — Alloggiati re-filing guard | shipped — PR #376 — Claude | Server refuses already-filed check-ins before Test/Send. |
+| 2 — ffmpeg | shipped — PR #376 — Claude | Current release, checksum-verified; input hardening; version checked after deploy. |
+| 3 — Smaller defects | shipped — PR #376 — Claude | Video retry on DB failure; room steps without a property-wide cap; AI primary deadline; tax age in UTC. |
+| 4 — Privacy export/erasure completeness | shipped — PR #376 — Claude | All matching records; explicit flag, no partial erasure. |
+| 5 — Tests and close | shipped — PR #376 — Claude | Full suite, CI, live smoke. |
 
 ### Previous round — Round 82 (open: Daniele's check, 10 December 2026)
 

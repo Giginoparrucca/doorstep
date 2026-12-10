@@ -14,6 +14,7 @@
     invalid_identifier: 'Il dato inserito non è valido (email completa, telefono con almeno 8 cifre, documento di 5–20 lettere/cifre).',
     rate_limited: 'Limite raggiunto: massimo 10 richieste l’ora. Riprova più tardi.',
     confirm_required: 'Per cancellare scrivi CANCELLA nella casella di conferma.',
+    subject_too_large: 'Troppi dati collegati a questo identificativo per leggerli tutti: nessun dato è stato cancellato. Contatta il supporto tecnico.',
   };
   let last = null; // { query, export?, preview?, erased? }
   const esc = s => (root.escapeHtml ? root.escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -90,7 +91,9 @@
     const stays = x.checkins.map(c => `${esc(props[c.property_id] || 'Struttura')} · ${fmtDate(c.arrival_date)}${c.filed_at ? ' · inviato alla Polizia' : ''}`).join('<br>');
     const res = x.reservations.map(r => `${esc(props[r.property_id] || 'Struttura')} · ${fmtDate(r.checkin_date)} (${esc(r.platform || '')})`).join('<br>');
     const cons = x.marketing_consents.map(m => `${fmtDate(m.consent_given_at)}${m.withdrawn_at ? ' · revocato ' + fmtDate(m.withdrawn_at) : ''}`).join('<br>');
-    return `<div id="dsarSummary" data-dsar-summary>
+    // Round 83: a safety bound was reached — say it plainly, never imply completeness.
+    const cut = x.complete === false ? `<p data-dsar-incomplete role="alert" style="margin:0 0 8px;padding:8px;border:1px solid #F04438;border-radius:8px;background:#FEF3F2;color:#B42318;font-size:0.8rem;"><strong>Esportazione incompleta:</strong> non è stato possibile leggere tutti i dati (${esc((x.truncated || []).join(', '))}). Non usarla come risposta definitiva; la cancellazione è bloccata.</p>` : '';
+    return `<div id="dsarSummary" data-dsar-summary>${cut}
       <h3 style="margin:0 0 6px;font-size:1rem;">Riepilogo dati personali · ${esc(new Date(x.generated_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome' }))}</h3>
       <div style="overflow-x:auto;" tabindex="0" role="region" aria-label="Riepilogo"><table class="data-table" style="width:100%;font-size:0.78rem;">
         <thead><tr><th scope="col">Categoria</th><th scope="col">Righe</th><th scope="col">Dettaglio</th></tr></thead><tbody>

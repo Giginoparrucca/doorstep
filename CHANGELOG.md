@@ -16,12 +16,19 @@ Newest entries at the top of each section.
 - **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring). The first full run caught a regression (`entry-submission-browser`): the new call in the shared entry-update code broke the code display where the box is absent; the call is now guarded so the entry view never depends on the confirmation box. Local `npm run test:all` **PASS 186 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 187 / FAIL 0 / SKIP 0**.
 - **Shipped:** PR #375 merged as `851f9c7`; production `index.html` identical to main and serves `renderSuccessEntry`; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
+### Round 83 — Audit fixes (Claude, from 10 December 2026)
+
+**Confirmed by Daniele on 9 December 2026** («Go ahead, finish Round 82 then Round 83»). Specification: `PLAN_round83_audit_fixes.md`. Source: GPT audit summary of main at `e10d4e6` (attachments not shared); every finding re-checked against the code by Claude — all seven confirmed. The phase table is in **Current round — in-flight**.
+
 ### Round 82 — No duplicate guests in a booking (Claude, from 7 December 2026)
 
 **Confirmed by Daniele on 7 December 2026** («Go ahead») after the plain-language recap. Specification: `PLAN_round82_duplicate_guests.md`. Production before: 1 duplicate among 134 check-ins with identity (same booking, same surname/name/date of birth, sent twice within 10 minutes; not filed twice). The phase table is in **Current round — in-flight**.
 
 - **Existing duplicate resolved (Daniele: «ok, remove the Antica Torre duplicate», 9 Dec):** Antica Torre, booking `ANT-LRYMR7`, main guest saved twice on 23 Oct 19 s apart (same name, date of birth and document; neither filed, not bound to an entry slot). The later copy `f04899f3-…` was soft-deleted (`deleted_at` 2026-12-09 02:32 UTC, recoverable); the first kept. Re-check: 0 live duplicate groups by name/date of birth or document in production. Also flagged to Daniele: that guest's Alloggiati status was still «pending» six weeks after check-in.
-- **PR #373** (Phases 1–3) open; CI green (PASS 189); waiting for the rebase over PR #375 and Daniele's migration approval.
+- **Phases 1–3 — PR #373 (`238c7ce`):** database rule (`checkins_unique_guest_name` / `_document` on normalised keys, partial: live, non-test, identity present; refuses to install while duplicates exist); server: violations → 409 `duplicate_guest` + `match` on the older insert, the Round 66 atomic save and `checkin_update`; the older path now uses the form's stable submission id as the row id, so a retry returns the saved guest; guest form checks before sending with the IT/EN message; host `toast()` shows a sentence instead of the constraint text. The planned host «possible duplicate» flag was not built: the database rule makes a live duplicate impossible. The rebase over PR #375 needed a manual fix (the merge dropped a closing brace; caught by the page parse check).
+- **Tests:** `round82-duplicate-guests` (6), `round82-unique-guests-db` (5), `round82-guest-duplicate-browser` (6, incl. page keys == database keys). Local `npm run test:all` **PASS 189 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` green.
+- **Production:** re-check before applying: 0 duplicate groups. Daniele said «Ready» and approved; migration `round82_unique_guests` applied. Verified: 2 indexes, both key functions immutable, anon cannot execute them; a real duplicate insert on a fictional booking of «Test» refused with `unique_violation` (everything rolled back, nothing kept); schema-drift lookup **54/54**. PR #373 merged as `238c7ce`; production `index.html` identical to main; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
+- **Next — needs Daniele (Phase 4):** on a test booking, add the same guest twice → the form refuses it with the message.
 
 ### Project permission rules (Claude, 7 December 2026)
 
@@ -1857,18 +1864,32 @@ Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate r
 
 ### Current round — in-flight
 
+**Round 83 — Audit fixes (GPT audit of 9 December 2026)**
+
+Daniele confirmed on 9 December 2026. Specification: `PLAN_round83_audit_fixes.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Alloggiati re-filing guard | in-progress — Claude Opus 5.5 | Server refuses already-filed check-ins before Test/Send. |
+| 2 — ffmpeg | pending | Current release, checksum-verified; input hardening; version checked after deploy. |
+| 3 — Smaller defects | pending | Video retry on DB failure; room steps without a property-wide cap; AI primary deadline; tax age in UTC. |
+| 4 — Privacy export/erasure completeness | pending | All matching records; explicit flag, no partial erasure. |
+| 5 — Tests and close | pending | Full suite, CI, live smoke. |
+
+### Previous round — Round 82 (open: Daniele's check, 10 December 2026)
+
 **Round 82 — No duplicate guests in a booking**
 
 Daniele confirmed on 7 December 2026. Specification: `PLAN_round82_duplicate_guests.md`.
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Server rule | in-progress — Claude Opus 5.5 | Both save paths: exact repeat idempotent; duplicate by name+date of birth or document refused (`duplicate_guest`); updates cannot create one. |
-| 2 — Guest form | pending | Check before sending, clear IT/EN message, one request in flight. |
-| 3 — Database guarantee | pending | Existing duplicate shown to Daniele and soft-deleted; unique indexes; host flag. |
-| 4 — Tests and close | pending | Full suite, CI, live checks, Daniele's test. |
+| 1 — Server rule | shipped — PR #373 (`238c7ce`) — Claude Opus 5.5 | Both save paths: exact repeat idempotent; duplicate by name+date of birth or document refused (`duplicate_guest`); updates cannot create one. |
+| 2 — Guest form | shipped — PR #373 (`238c7ce`) — Claude Opus 5.5 | Check before sending, clear IT/EN message; the button was already disabled at once. |
+| 3 — Database guarantee | shipped — PR #373 (`238c7ce`) — Claude Opus 5.5 | Existing duplicate soft-deleted with Daniele's OK; unique indexes applied and verified (54/54); host flag not needed (rule makes duplicates impossible). |
+| 4 — Tests and close | **partial** — Claude Opus 5.5: full suite, CI, live checks. **Daniele's test pending** (same guest twice on a test booking). | Full suite, CI, live checks, Daniele's test. |
 
-### Previous round — Round 81 (open: Daniele's checks, 7 December 2026)
+### Earlier round — Round 81 (open: Daniele's checks, 7 December 2026)
 
 **Round 81 — Umbria Turismatica: clearer instructions, empty-day check, monthly reminder**
 

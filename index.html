@@ -4002,6 +4002,26 @@ function checkinPrev() {
   }
 }
 
+// Round 82 — duplicate guests. Same normalisation as public.checkin_name_key /
+// public.checkin_document_key (lowercase, accents removed, letters and digits only).
+function _guestKeyPart(v) { return String(v || '').toLowerCase().replace(/[àáâãäå]/g, 'a').replace(/[èéêë]/g, 'e').replace(/[ìíîï]/g, 'i').replace(/[òóôõö]/g, 'o').replace(/[ùúûü]/g, 'u').replace(/[ýÿ]/g, 'y').replace(/ñ/g, 'n').replace(/ç/g, 'c').replace(/[^a-z0-9]/g, ''); }
+function _findDuplicateGuest(record, others) {
+  const nameKey = g => (g && g.surname && g.name && g.date_of_birth) ? _guestKeyPart(g.surname) + '|' + _guestKeyPart(g.name) + '|' + g.date_of_birth : null;
+  const docKey = g => { const k = _guestKeyPart(g && g.document_number); return k || null; };
+  const n = nameKey(record), d = docKey(record);
+  for (const o of others || []) {
+    if (!o || o === record) continue;
+    if (d && docKey(o) === d) return 'document';
+    if (n && nameKey(o) === n) return 'name';
+  }
+  return null;
+}
+function _duplicateGuestText(match) {
+  return lang === 'it'
+    ? 'Questo ospite è già registrato per questa prenotazione (' + (match === 'document' ? 'stesso documento' : 'stesso nome e data di nascita') + '). Controlla i dati o passa all’ospite successivo.'
+    : 'This guest is already registered for this booking (' + (match === 'document' ? 'same document' : 'same name and date of birth') + '). Check the details or move on to the next guest.';
+}
+
 // 9 Dec 2026 — the confirmation screen says where the access code is (or when it
 // will be available), from the same server answer as the Home card. Text only.
 function renderSuccessEntry() {
@@ -4626,6 +4646,10 @@ async function saveCurrentGuest() {
       }
     }
 
+    // Round 82 — the same guest twice in a booking is refused before sending (the
+    // database refuses it too). Compared like the server: name + date of birth, or document.
+    const dupMatch = _findDuplicateGuest(record, (savedGuests || []).concat(isReopenedCheckin ? (existingCheckins || []) : []));
+    if (dupMatch) { const e = new Error('duplicate_guest'); e.duplicate = dupMatch; throw e; }
     console.log(`Saving guest ${currentGuestIdx+1}/${totalGuests}`);
     // Round 48 Phase 2 — insert via the guest gateway. The server
     // sets property_id, booking_code and is_test from the token
@@ -4648,6 +4672,7 @@ async function saveCurrentGuest() {
       const saveError = new Error(errMsg);
       saveError.fields = errFields;
       saveError.entryConflict = errMsg === 'entry_submission_conflict';
+      if (errMsg === 'duplicate_guest') saveError.duplicate = insertR?.data?.match === 'document' ? 'document' : 'name';
       throw saveError;
     }
     const insertedId = insertR.data?.id;
@@ -4688,7 +4713,9 @@ async function saveCurrentGuest() {
         residence_postcode: T[lang].val_residence_postcode, fiscal_code: T[lang].val_fiscal_code,
         residence_province: T[lang].val_residence_province };
       const fields = (Array.isArray(err?.fields) ? err.fields : []).map(f => fieldMsg[f] || f);
-      alert(err.entryConflict
+      alert(err.duplicate
+        ? _duplicateGuestText(err.duplicate)
+        : err.entryConflict
         ? (lang === 'it' ? 'La prenotazione o l’elenco ospiti è cambiato. Ricarica la pagina per controllare i dati salvati. Se il problema continua, contatta il tuo host.'
           : 'The booking or guest list has changed. Reload the page to check what was saved. If the problem continues, contact your host.')
         : T[lang].error_text + (fields.length ? '\n' + fields.join(', ') : ''));

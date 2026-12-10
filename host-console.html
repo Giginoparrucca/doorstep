@@ -13817,6 +13817,14 @@ function downloadFile(filename, content) {
 ══════════════════════════════════════ */
 function toast(msg) {
   const t = document.getElementById('toast');
+  // Round 82 — the database refuses a second copy of a guest in a booking; show
+  // that in words instead of the raw constraint text (any host edit can hit it).
+  if (/checkins_unique_guest_(name|document)/.test(String(msg))) {
+    const byDoc = /checkins_unique_guest_document/.test(String(msg));
+    msg = hostLang === 'it'
+      ? (byDoc ? 'Esiste già un ospite con questo documento in questa prenotazione.' : 'Esiste già un ospite con lo stesso nome e data di nascita in questa prenotazione.')
+      : (byDoc ? 'A guest with this document is already in this booking.' : 'A guest with the same name and date of birth is already in this booking.');
+  }
   t.textContent = msg;
   t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 2500);

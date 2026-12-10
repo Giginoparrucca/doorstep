@@ -744,7 +744,9 @@ async function processPropertyAutofile(prop) {
   // sensitive-column change, so this UPDATE lands cleanly.
   try {
     const idsList = batchCheckinIds.map(x => `"${x}"`).join(',');
-    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null };
+    // Round 84: record that WelcomeBnB filed these automatically (referral
+    // qualification reads it; hosts can never write this value).
+    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null, filing_method: 'portal_autofile', late_pec_sent_on: null };
     if (receiptPath) patch.receipt_path = receiptPath;
     await sbPatch(
       `checkins?id=in.(${encodeURIComponent(idsList)})&property_id=eq.${encodeURIComponent(prop.id)}`,
@@ -1689,6 +1691,8 @@ export default async function handler(req, res) {
         alloggiati_status: 'filed',
         filed_at: filedAtIso,
         receipt_path: null, // a new/corrected filing needs its new daily receipt
+        filing_method: 'portal_host', // Round 84: sent by the host's «Invia» (never counts for referrals)
+        late_pec_sent_on: null,
       };
       if (receiptPath) patch.receipt_path = receiptPath;
       const idsList = Array.from(new Set(checkinIdsFlat)).map(x => `"${x}"`).join(',');

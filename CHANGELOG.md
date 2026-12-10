@@ -16,6 +16,10 @@ Newest entries at the top of each section.
 - **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring). The first full run caught a regression (`entry-submission-browser`): the new call in the shared entry-update code broke the code display where the box is absent; the call is now guarded so the entry view never depends on the confirmation box. Local `npm run test:all` **PASS 186 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 187 / FAIL 0 / SKIP 0**.
 - **Shipped:** PR #375 merged as `851f9c7`; production `index.html` identical to main and serves `renderSuccessEntry`; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
+### Round 84 — Referral program «Invita un host, 2 mesi gratis a testa» (Claude, from 10 December 2026)
+
+**Confirmed by Daniele on 10 December 2026** («go ahead, including recording automatic vs host filing») after the plain-language recap. Specification: `PLAN_round84_referrals.md` (drafted as «Round 83», renumbered). Found while preparing it: `checkins.filing_method` (Round 70) was never written by any code path — all 355 real filed check-ins in production had it NULL — so autofile and host Send now record it (Daniele approved). The phase table is in **Current round — in-flight**.
+
 ### Round 83 — Audit fixes (Claude, from 10 December 2026)
 
 **Confirmed by Daniele on 9 December 2026** («Go ahead, finish Round 82 then Round 83»). Specification: `PLAN_round83_audit_fixes.md`. Source: GPT audit summary of main at `e10d4e6` (attachments not shared); every finding re-checked against the code by Claude — all seven confirmed. The phase table is in **Current round — in-flight**.
@@ -1872,6 +1876,22 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 84 — Referral program: «Invita un host, 2 mesi gratis a testa»**
+
+Daniele confirmed on 10 December 2026 («go ahead, including recording automatic vs host filing»). Specification: `PLAN_round84_referrals.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Data model + filing method | in-progress — Claude Opus 5.5 | Migration (codes, referrals, append-only rewards, functions, grants); autofile → `portal_autofile`, host Send → `portal_host`. PGlite + role probes. |
+| 2 — Access request page and alert | pending | `?ref=CODE` page; no enumeration; self/existing refused silently; one alert e-mail. |
+| 3 — Admin | pending | «Segnalato da» chip; invite → invited; registration → registered; reject with reason voids rewards. |
+| 4 — Qualification and rewards | pending | Ten-minute tick after receipts; rewards once; prelaunch banked; Lancia adds months; e-mails once. |
+| 5 — Host console | pending | Card, gift icon, banner rules, guide IT/EN. |
+| 6 — Terms, privacy, records | pending | Clause (v1 or v2 by acceptances), request-page notice, ROPA, lawyer question. |
+| 7 — Regression and close | pending | Full suite, CI, live, schema drift, Daniele's test. |
+
+### Previous round — Round 83 (closed, 10 December 2026)
 
 **Round 83 — Audit fixes (GPT audit of 9 December 2026)**
 

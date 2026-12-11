@@ -77,6 +77,11 @@ Newest entries at the top of each section.
   - `billing_events` accepts `referral_reward_applied`; the admin log accepts `referrals_(list|reject)`. Tables start empty (0/0/0).
   - **Live probe, rolled back:** a host setting `portal_autofile` on a test check-in → refused («recorded by the server only»); anon calling `referral_my_summary` → «permission denied»; service role → allowed.
   - **Schema drift:** the project's comparison (`lib/schema-drift.js`) against the production migration list gives **55/55** committed files applied, including `round84_referrals`.
+- **Shipped:** PR #379 merged as `4016111` after CI `regression` succeeded on `64475dc`.
+  - Production `host-referral.js`, `invito.html`, `admin-referrals.js`, `host-console.html`, `admin.html`, `admin-i18n-dict.js`, `admin-users.js` and `host-guides.js` are identical to main.
+  - Live `/api/referral-request` with a code that doesn't exist → 200 with the generic thank-you. Malformed input → 400 with the English message. Nothing created: 0 referrals, no probe contact.
+  - `npm run test:live` with the production smoke origins: **PASS 5 / FAIL 0 / SKIP 5** (service-key probes, the drift check — done through the Supabase connection instead — the iReservation probe and the rate-limit probe).
+- **Next — needs Daniele (Phase 7):** the real test with a second account (steps in the session reply). Then the lawyer's answers before publishing Terms v2.
 
 ### Round 83 — Audit fixes (Claude, from 10 December 2026)
 
@@ -1941,13 +1946,13 @@ Daniele confirmed on 10 December 2026 («go ahead, including recording automatic
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Data model + filing method | in-progress — Claude Opus 5.5: code + tests done, CI green; **migration waits for Daniele's «ready»** | Migration (codes, referrals, append-only rewards, functions, grants); autofile → `portal_autofile`, host Send → `portal_host`. PGlite + role probes. |
-| 2 — Access request page and alert | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | `?ref=CODE` page; no enumeration; self/existing refused silently; one alert e-mail. |
-| 3 — Admin | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | «Segnalato da» chip; invite → invited; registration → registered; reject with reason voids rewards. |
-| 4 — Qualification and rewards | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | Ten-minute tick after receipts; rewards once; prelaunch banked; Lancia adds months; e-mails once. |
-| 5 — Host console | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | Card, gift icon, banner rules, guide IT/EN. |
-| 6 — Terms, privacy, records | in-progress — Claude Opus 5.5: notice, ROPA, lawyer questions done; Terms v2 drafted, **publication = Daniele/lawyer** | Clause (v1 or v2 by acceptances), request-page notice, ROPA, lawyer question. |
-| 7 — Regression and close | pending | Full suite, CI, live, schema drift, Daniele's test. |
+| 1 — Data model + filing method | shipped — PR #379 (`4016111`) — Claude Opus 5.5 | Migration (codes, referrals, append-only rewards, functions, grants); autofile → `portal_autofile`, host Send → `portal_host`. PGlite + role probes. |
+| 2 — Access request page and alert | shipped — PR #379 (`4016111`) — Claude Opus 5.5 | `?ref=CODE` page; no enumeration; self/existing refused silently; one alert e-mail. |
+| 3 — Admin | shipped — PR #379 (`4016111`) — Claude Opus 5.5 | «Segnalato da» chip; invite → invited; registration → registered; reject with reason voids rewards. |
+| 4 — Qualification and rewards | shipped — PR #379 (`4016111`) — Claude Opus 5.5 | Ten-minute tick after receipts; rewards once; prelaunch banked; Lancia adds months; e-mails once. |
+| 5 — Host console | shipped — PR #379 (`4016111`) — Claude Opus 5.5 | Card, gift icon, banner rules, guide IT/EN. |
+| 6 — Terms, privacy, records | **partial** — PR #379 — Claude Opus 5.5: notice, ROPA, lawyer questions shipped; Terms v2 drafted, **not published (lawyer answers + Daniele)** | Clause (v1 or v2 by acceptances), request-page notice, ROPA, lawyer question. |
+| 7 — Regression and close | **partial** — Claude Opus 5.5: full suite, CI, live smoke, drift 55/55 done; **Daniele's real test pending** | Full suite, CI, live, schema drift, Daniele's test. |
 
 ### Previous round — Round 83 (closed, 10 December 2026)
 

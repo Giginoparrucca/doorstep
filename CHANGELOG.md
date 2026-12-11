@@ -69,6 +69,7 @@ Newest entries at the top of each section.
   - CI `regression` on `9c89e00`: **success**.
 - **Phases 1–6 gate:** local `npm run test:all` **PASS 202 / FAIL 1 / SKIP 0** (named container-only `share-browser`). All 9 new Round 84 files pass, and so does `admin-i18n-browser`, which walks the real console in both languages.
 - **CI on `2e678d4` failed** on `unsaved-forms-browser`, not on Round 84 code. Its fictional booking checked out on 10 Dec 2026, so after midnight in Rome (11 Dec) it stopped being «upcoming». The Share panel then showed no booking and no defaults section. Unchanged `main` fails the same way. Fixed by keeping the fixture's checkout 60 days in the future; the test passes again (390/1280 × IT/EN).
+- **CI `regression` on `f87ce14`: success** (all of Round 84 plus the fixture fix).
 - **Production:** the migration is **not applied yet**; waiting for Daniele's «ready». PR #379 is a draft.
 
 ### Round 83 — Audit fixes (Claude, from 10 December 2026)

@@ -118,13 +118,25 @@ export async function handleBillingAction(action, body, { actor, deps, now = new
     const [settings] = await deps.get('billing_settings?id=eq.1&select=launch_at&limit=1');
     const launchAt = settings && settings.launch_at ? settings.launch_at : (body.launch_at || now.toISOString());
     const hosts = await deps.rpc('billing_launch_candidates', { p_launch_at: launchAt });
-    return { status: 200, body: { ok: true, launch_at: launchAt, already_launched: !!(settings && settings.launch_at), hosts } };
+    // Round 84: each host's referral months still banked (added by the launch, see billing_launch).
+    let banked = [];
+    try { banked = await deps.get('referral_rewards?status=eq.banked&select=user_id,months'); } catch (_) { banked = []; }
+    const months = {}; for (const r of banked || []) months[r.user_id] = (months[r.user_id] || 0) + (Number(r.months) || 0);
+    const list = Array.isArray(hosts) ? hosts.map(h => ({ ...h, referral_months_banked: months[h.user_id] || 0 })) : hosts;
+    return { status: 200, body: { ok: true, launch_at: launchAt, already_launched: !!(settings && settings.launch_at), hosts: list } };
   }
   if (action === 'billing_launch') {
     if (!Array.isArray(body.hosts)) return bad('hosts_required');
     try {
       const out = await deps.rpc('billing_launch', { p_launch_at: body.launch_at || now.toISOString(), p_hosts: body.hosts, p_actor: actor, p_dry: body.dry !== false });
-      return { status: 200, body: { ok: true, ...out } };
+      // Round 84: a real launch adds every host's banked referral months right away
+      // (the ten-minute tick retries if this step fails; applying is idempotent).
+      let referral = null;
+      if (body.dry === false) {
+        try { referral = await deps.rpc('referral_apply_rewards', { p_now: new Date(Math.max(now.getTime(), Date.parse(out && out.launch_at) || 0) + 1000).toISOString(), p_actor: actor }); }
+        catch (e) { referral = { error: 'apply_failed' }; }
+      }
+      return { status: 200, body: { ok: true, ...out, ...(referral ? { referral_rewards: referral } : {}) } };
     } catch (e) {
       const m = String(e && e.message || e);
       return bad(/earlier than launch/.test(m) ? 'date_before_launch_plus_7' : /not an eligible host/.test(m) ? 'host_not_eligible' : /last free day required/.test(m) ? 'date_required' : 'launch_failed');

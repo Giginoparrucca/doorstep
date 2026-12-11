@@ -365,11 +365,12 @@ tr.row-test.row-deleted td:first-child::before { content: '🗑 TEST + DELETED';
 <script src="/admin-ops-table.js?v=78"></script>
 <script src="/admin-ai-models.js?v=80"></script>
 <script src="/admin-turismatica.js?v=81"></script>
+<script src="/admin-referrals.js?v=84"></script>
 <script src="/admin-alloggiati-support.js?v=70.1"></script>
 <script src="/admin-dsar.js?v=67.6"></script>
 <script src="/admin-users.js?v=14"></script>
 <script src="/admin-contacts.js?v=77.3"></script>
-<script src="/admin-i18n-dict.js?v=3"></script>
+<script src="/admin-i18n-dict.js?v=4"></script>
 <script src="/admin-i18n.js?v=1"></script>
 <script src="/vendor/supabase-2.118.0.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -1276,6 +1277,8 @@ function renderLaunchControls(s) {
   if (!launchPlan) return `<div style="margin-top:8px;"><button type="button" style="${btn}" data-launch-prepare onclick="billingLaunchPrepare()">Prepara lancio</button> <span style="font-size:0.72rem;color:var(--ink-soft);">Solo il giorno della SRLS (vedi docs/legal/LAUNCH_RUNBOOK.md).</span></div>`;
   const rows = launchPlan.hosts.map(hh => {
     const u = escapeHtml(hh.user_id);
+    // Round 84: referral months still banked are added by the launch itself.
+    const refm = Number(hh.referral_months_banked) > 0 ? ` <span data-launch-referral style="color:#175CD3;white-space:nowrap;">🎁 +<span data-i18n-skip>${Number(hh.referral_months_banked)}</span> <span>mesi referral, aggiunti al lancio</span></span>` : '';
     if (hh.has_row) {
       // 17 Nov 2026: trials run from registration, so most hosts already
       // have a row. A trial ending before launch + 7 days means read-only
@@ -1283,9 +1286,9 @@ function renderLaunchControls(s) {
       const endsBy = hh.trial_ends_at ? new Date(hh.trial_ends_at).getTime() : null;
       const early = hh.subscription_status === 'trialing' && endsBy !== null && endsBy < new Date(launchPlan.launch_at).getTime() + 7 * 86400000;
       const note = hh.subscription_status === 'free_forever' ? 'gratis a vita' : hh.trial_ends_at ? `prova fino al ${billingLastDay(hh.trial_ends_at)}` : 'ha già un abbonamento';
-      return `<tr data-launch-existing="${u}"${early ? ' data-launch-early' : ''}><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)}</td><td colspan="2" style="color:${early ? 'var(--red)' : 'var(--ink-soft)'};">${escapeHtml(note)}${early ? ' · ⚠ scade prima di lancio + 7 giorni: al lancio sarà in sola lettura. Cambia la data con «Gestisci» in Utenti.' : ' · non cambia'}</td></tr>`;
+      return `<tr data-launch-existing="${u}"${early ? ' data-launch-early' : ''}><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)}${refm}</td><td colspan="2" style="color:${early ? 'var(--red)' : 'var(--ink-soft)'};">${escapeHtml(note)}${early ? ' · ⚠ scade prima di lancio + 7 giorni: al lancio sarà in sola lettura. Cambia la data con «Gestisci» in Utenti.' : ' · non cambia'}</td></tr>`;
     }
-    return `<tr data-launch-host="${u}"><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)} <span style="color:var(--ink-soft);">(${hh.properties} strutt.${hh.all_test ? ', solo test' : ''})</span></td>
+    return `<tr data-launch-host="${u}"><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)} <span style="color:var(--ink-soft);">(${hh.properties} strutt.${hh.all_test ? ', solo test' : ''})</span>${refm}</td>
       <td><input type="date" id="launch-date-${u}" value="${escapeHtml(hh.suggested_last_free_day)}" min="${escapeHtml(hh.earliest_last_free_day)}" style="${inp}"></td>
       <td><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="launch-free-${u}" ${hh.all_test ? 'checked' : ''}> Gratis a vita</label><input type="text" id="launch-reason-${u}" placeholder="Motivo" value="${hh.all_test ? 'account di test' : ''}" style="${inp}width:140px;"></td></tr>`;
   }).join('');
@@ -3314,6 +3317,7 @@ function renderOpsTab() {
   const html =
     AdminAiModels.html() +   // Round 80 — AI models status and test alert
     AdminTurismatica.html() + // Round 81 — monthly Turismatica reminder (Umbria)
+    AdminReferrals.html() +   // Round 84 — referral program list and reject
     renderInvitesPanel() +
     renderPilotHostsEditor() +
     renderHostsPropertiesTable(userStats, userIdToEmail) +
@@ -3332,6 +3336,7 @@ function renderOpsTab() {
   setTimeout(loadHostAudit, 0);
   setTimeout(() => AdminAiModels.load(), 0);
   setTimeout(() => AdminTurismatica.load(), 0);
+  setTimeout(() => AdminReferrals.load(), 0);
 }
 
 // ══════════════════════════════════════════════════════════════════════

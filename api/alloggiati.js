@@ -50,6 +50,7 @@ import {
 import { notifyHostAutofileAlert, sendHostEmail, hostAccountEmail } from './_notify-host.js';
 import { runNudgePass, readinessReport } from './_onboarding-nudges.js';
 import { collectReceipts } from './_alloggiati-receipts.js';
+import { runReferralTick } from './_referral-tick.js';
 
 // Round 49 Phase 1 — the Alloggiati reference tables, line builder,
 // autofileDueAt timing function and every lookup helper live in a
@@ -311,6 +312,11 @@ async function runAutofileTick(res, testCleanup, opts = {}) {
   // Round 51 Phase 5 — onboarding nudge emails (switch ONBOARDING_NUDGES).
   try { summary.onboarding_nudges = await runOnboardingNudges(opts.nudgeForce || null); }
   catch (e) { summary.onboarding_nudges = { error: e.message }; console.warn('[autofile_tick] onboarding nudges failed:', e.message); }
+
+  // Round 84 — referral qualification and rewards. Runs after the receipt
+  // collector (top of this tick) so a receipt attached now counts; never files.
+  try { summary.referrals = await runReferralTick(); }
+  catch (e) { summary.referrals = { error: e.message }; console.warn('[autofile_tick] referral step failed:', e.message); }
 
   return res.status(200).json({ ok: true, ...summary, elapsed_ms: Date.now() - started });
 }
@@ -744,7 +750,9 @@ async function processPropertyAutofile(prop) {
   // sensitive-column change, so this UPDATE lands cleanly.
   try {
     const idsList = batchCheckinIds.map(x => `"${x}"`).join(',');
-    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null };
+    // Round 84: record that WelcomeBnB filed these automatically (referral
+    // qualification reads it; hosts can never write this value).
+    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null, filing_method: 'portal_autofile', late_pec_sent_on: null };
     if (receiptPath) patch.receipt_path = receiptPath;
     await sbPatch(
       `checkins?id=in.(${encodeURIComponent(idsList)})&property_id=eq.${encodeURIComponent(prop.id)}`,
@@ -1689,6 +1697,8 @@ export default async function handler(req, res) {
         alloggiati_status: 'filed',
         filed_at: filedAtIso,
         receipt_path: null, // a new/corrected filing needs its new daily receipt
+        filing_method: 'portal_host', // Round 84: sent by the host's «Invia» (never counts for referrals)
+        late_pec_sent_on: null,
       };
       if (receiptPath) patch.receipt_path = receiptPath;
       const idsList = Array.from(new Set(checkinIdsFlat)).map(x => `"${x}"`).join(',');

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>WelcomeBnB — Richiedi accesso</title>
+<link rel="icon" href="/favicon.png">
+<!-- Round 84 Phase 2 — public «Richiedi accesso» page opened from a host's
+     referral link (/invito.html?ref=CODE). Sends name, e-mail and phone to
+     /api/referral-request; the answer is the same for every request, so
+     this page never learns whether someone already has an account. Every
+     text is set with textContent, never parsed as HTML. -->
+<style>
+:root{--ink:#061A3D;--ink-soft:rgba(6,26,61,0.72);--warm:#005BFF;--bg:#FAF6F0;--border:rgba(0,91,255,0.14);--err:#B42318;--ok:#067647;}
+*{box-sizing:border-box;}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);}
+main{max-width:520px;margin:0 auto;padding:28px 18px 48px;}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
+header img{height:34px;width:auto;}
+.lang{border:1px solid var(--border);background:#fff;border-radius:6px;padding:6px 10px;font:inherit;font-size:0.82rem;cursor:pointer;color:var(--ink);}
+.card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:22px 18px;}
+h1{font-size:1.35rem;margin:0 0 8px;}
+p.lead{margin:0 0 18px;color:var(--ink-soft);line-height:1.5;font-size:0.95rem;}
+label{display:block;font-size:0.85rem;font-weight:600;margin:14px 0 6px;}
+input{width:100%;padding:11px 12px;border:1px solid rgba(6,26,61,0.2);border-radius:8px;font:inherit;font-size:1rem;}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
+button.primary{margin-top:20px;width:100%;padding:13px;border:0;border-radius:8px;background:var(--warm);color:#fff;font:inherit;font-weight:600;font-size:1rem;cursor:pointer;}
+button.primary[disabled]{opacity:0.6;cursor:wait;}
+.msg{margin-top:14px;font-size:0.92rem;line-height:1.45;}
+.msg.err{color:var(--err);} .msg.ok{color:var(--ok);}
+.privacy{margin-top:18px;font-size:0.8rem;color:var(--ink-soft);line-height:1.5;}
+.privacy summary{cursor:pointer;color:var(--warm);}
+#done{display:none;}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/logo-light.png" alt="WelcomeBnB">
+    <button type="button" class="lang" id="langBtn">English</button>
+  </header>
+  <div class="card">
+    <section id="formView">
+      <h1 data-t="title"></h1>
+      <p class="lead" data-t="lead"></p>
+      <form id="reqForm" novalidate>
+        <label for="fName" data-t="name"></label>
+        <input id="fName" name="name" autocomplete="name" maxlength="200" required>
+        <label for="fEmail" data-t="email"></label>
+        <input id="fEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <label for="fPhone" data-t="phone"></label>
+        <input id="fPhone" name="phone" type="tel" autocomplete="tel" maxlength="40">
+        <div class="hp" aria-hidden="true"><label for="fWebsite">Website</label><input id="fWebsite" name="website" tabindex="-1" autocomplete="off"></div>
+        <button type="submit" class="primary" id="sendBtn" data-t="send"></button>
+        <div class="msg err" id="errMsg" role="alert"></div>
+      </form>
+      <details class="privacy" id="privacy">
+        <summary data-t="privacy_link"></summary>
+        <p data-t="privacy_text"></p>
+      </details>
+      <p class="privacy" data-t="privacy_line"></p>
+    </section>
+    <section id="done">
+      <h1 data-t="done_title"></h1>
+      <p class="msg ok" id="okMsg"></p>
+    </section>
+  </div>
+</main>
+<script>
+(function () {
+  var T = {
+    it: {
+      title: 'Richiedi accesso a WelcomeBnB',
+      lead: 'Un host che usa WelcomeBnB ti ha invitato. Lascia i tuoi contatti: ti scriviamo noi per attivare il tuo accesso.',
+      name: 'Nome e cognome', email: 'E-mail', phone: 'Telefono (facoltativo)', send: 'Richiedi accesso', sending: 'Invio…',
+      privacy_line: 'Usiamo questi dati solo per contattarti e attivare il tuo accesso.',
+      privacy_link: 'Informativa privacy',
+      privacy_text: 'Titolare: WelcomeBnB (info@welcomebnb.it). Finalità: contattarti e attivare il tuo account (misure precontrattuali richieste da te). Dati: nome, e-mail, telefono. All’host che ti ha invitato mostriamo solo il tuo nome di battesimo e lo stato della richiesta, nient’altro. Conserviamo i dati finché il contatto è utile o fino a tua richiesta di cancellazione. Puoi chiedere accesso, rettifica o cancellazione scrivendo a info@welcomebnb.it e proporre reclamo al Garante per la protezione dei dati personali.',
+      invalid: 'Controlla nome ed e-mail (e il telefono, se indicato) e riprova.',
+      network: 'Connessione non riuscita. Riprova tra poco.',
+      no_code: 'Il link di invito non è completo. Chiedi all’host che ti ha invitato di rimandartelo.',
+      done_title: 'Richiesta inviata', lang_other: 'English'
+    },
+    en: {
+      title: 'Request access to WelcomeBnB',
+      lead: 'A host who uses WelcomeBnB has invited you. Leave your details and we will write to you to activate your access.',
+      name: 'Full name', email: 'E-mail', phone: 'Phone (optional)', send: 'Request access', sending: 'Sending…',
+      privacy_line: 'We use these details only to contact you and activate your access.',
+      privacy_link: 'Privacy notice',
+      privacy_text: 'Controller: WelcomeBnB (info@welcomebnb.it). Purpose: contacting you and activating your account (pre-contractual steps at your request). Data: name, e-mail, phone. The host who invited you sees only your first name and the status of the request, nothing else. We keep the data while the contact is useful or until you ask us to delete it. You can ask for access, correction or deletion at info@welcomebnb.it and complain to the Italian data protection authority (Garante).',
+      invalid: 'Please check your name and e-mail (and phone, if given) and try again.',
+      network: 'Connection failed. Please try again shortly.',
+      no_code: 'The invitation link is incomplete. Ask the host who invited you to send it again.',
+      done_title: 'Request sent', lang_other: 'Italiano'
+    }
+  };
+  var params = new URLSearchParams(location.search);
+  var code = (params.get('ref') || '').trim().toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 16);
+  var lang = params.get('lang') === 'en' || (!params.get('lang') && /^en\b/i.test(navigator.language || '') && !/^it\b/i.test(navigator.language || '')) ? 'en' : 'it';
+  var $ = function (id) { return document.getElementById(id); };
+  function paint() {
+    document.documentElement.lang = lang;
+    document.title = 'WelcomeBnB — ' + T[lang].title.replace(' a WelcomeBnB', '').replace(' to WelcomeBnB', '');
+    document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T[lang][el.getAttribute('data-t')]; });
+    $('langBtn').textContent = T[lang].lang_other;
+    if (!code) { $('errMsg').textContent = T[lang].no_code; $('sendBtn').disabled = true; }
+  }
+  $('langBtn').addEventListener('click', function () { lang = lang === 'it' ? 'en' : 'it'; paint(); });
+  $('reqForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (!code) return;
+    var name = $('fName').value.trim(), email = $('fEmail').value.trim(), phone = $('fPhone').value.trim();
+    $('errMsg').textContent = '';
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (phone && !/^[+0-9 ().\-]{6,40}$/.test(phone))) {
+      $('errMsg').textContent = T[lang].invalid; return;
+    }
+    var btn = $('sendBtn'); btn.disabled = true; btn.textContent = T[lang].sending;
+    fetch('/api/referral-request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code, name: name, email: email, phone: phone, website: $('fWebsite').value, lang: lang })
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.status === 200 && x.j && x.j.ok) {
+          $('formView').style.display = 'none'; $('done').style.display = 'block';
+          $('okMsg').textContent = x.j.message || '';
+          return;
+        }
+        $('errMsg').textContent = (x.j && x.j.message) || T[lang].network;
+        btn.disabled = false; btn.textContent = T[lang].send;
+      })
+      .catch(function () { $('errMsg').textContent = T[lang].network; btn.disabled = false; btn.textContent = T[lang].send; });
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

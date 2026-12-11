@@ -65,6 +65,8 @@ const recovered=await runtime('success',{ledger:r.ledger});assert.equal(recovere
 r=await runtime('timeout');assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.alloggiati_status==='correction'));assert.equal(parseFilingEvidence(r.ledger.at(-1).errorDetail).source,'transport_uncertain');
 r=await runtime('stamp');assert.ok(r.ledger.some(entry=>parseFilingEvidence(entry.errorDetail).source==='application_database'));
 r=await runtime('success');assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.alloggiati_status==='filed'));
+// Round 84: the automatic filing records itself (referral qualification reads filing_method).
+assert.ok(r.patches.some(patch=>patch.alloggiati_status==='filed'&&patch.filing_method==='portal_autofile'&&patch.late_pec_sent_on===null),'autofile stamps portal_autofile');
 // The actual persistence helper requires a successful UUID acknowledgement and keeps >500 chars.
 const logs=[];globalThis.fetch=async(_url,opts)=>{logs.push(JSON.parse(opts.body));return {ok:true,json:async()=>ids[0]};};
 try{const context=vm.createContext({supabaseAuthHeaders,fetch:globalThis.fetch,console,SUPABASE_URL:'https://fictional.invalid',SERVICE_KEY:'FICTIONAL'});vm.runInContext(extract('logFiling'),context);await context.logFiling({propertyId:property,trigger:'autofile',checkinIds:ids,outcome:'evidence_failure',errorDetail:long,strict:true});assert.equal(logs[0].p_error_detail,long);

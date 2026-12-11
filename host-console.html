@@ -1376,6 +1376,8 @@ tr:hover td { background: rgba(250,246,240,0.6); }
   <div class="content">
     <!-- Round 72 — trial / grace / read-only banner (renderHostBillingBanner). -->
     <div id="hostBillingBanner" role="status" style="display:none;"></div>
+    <!-- Round 84 — referral banner (host-referral.js; after billing and onboarding, never with them). -->
+    <div id="hostReferralBanner" role="status" style="display:none;"></div>
     <div id="onboardingPropertyAttention" style="display:none;"></div>
 
     <!-- ════════════ DASHBOARD ════════════ -->
@@ -2564,6 +2566,7 @@ observePageToolbarHeader();
 <script src="/lib/tax-date-rates.js?v=62.2"></script>
 <script src="/lib/cin.js?v=61.1"></script>
 <script src="/host-onboarding.js?v=79"></script>
+<script src="/host-referral.js?v=84"></script>
 <script src="/host-share.js?v=59.1"></script>
 <script src="/host-ireservation.js?v=63.2"></script>
 <script src="/lib/cover-layout.js?v=57.1"></script>
@@ -5533,6 +5536,7 @@ function setHostLang(l) {
   if (typeof renderHostTermsSettings === 'function') renderHostTermsSettings();
   if (typeof renderHostBillingBanner === 'function') { renderHostBillingBanner(); renderHostBillingSettings(); }
   try { if (typeof entrySteps !== 'undefined') entrySteps.render(); } catch (_) {} // Round 78: labels follow the language
+  try { if (window.HostReferral) window.HostReferral.setLang(l); } catch (_) {} // Round 84
   // Round 37.6 — persist the host's language on the current property so
   // the daily reminder cron sends emails in this language. Best-effort;
   // failures don't block the UI switch. Uses the Round 20.2
@@ -5882,7 +5886,7 @@ async function showPanel(id, btn) {
 const _HG_PANELS = ['dashboard','calendar','chat','guestanalytics','contacts','checkins','export','compliance','property','settings','rules','recos','qrlink'];
 // Bump on every host-guides.js change so browsers never see a stale
 // copy even if their cache is aggressive.
-const _HG_VERSION = '79.1';
+const _HG_VERSION = '84';
 let _hgLoadPromise = null;
 function _hgLoad() {
   if (window.HG) return Promise.resolve();
@@ -6340,6 +6344,8 @@ async function renderDashboard() {
       ${allCaughtUp}
     </div>
   `;
+  // Round 84 — «Invita un host» card under the dashboard, gift icon, banner.
+  try { if (window.HostReferral) window.HostReferral.refresh({ lang: hostLang }); } catch (_) {}
 }
 
 // Round 45 Step 5 — coverage-lost banner. Reads OTA rows on the current
@@ -17101,6 +17107,15 @@ async function init() {
       const clean = new URL(window.location.href);
       for (const key of ['notify_prop','open']) clean.searchParams.delete(key);
       window.history.replaceState({}, '', clean.toString());
+      return;
+    }
+    // Round 84 — «Hai guadagnato 2 mesi gratuiti» e-mail: open the referral card.
+    if (openParam === 'referral' && window.HostReferral) {
+      await showPanel('dashboard');
+      const clean = new URL(window.location.href);
+      clean.searchParams.delete('open');
+      window.history.replaceState({}, '', clean.toString());
+      await window.HostReferral.openCard();
       return;
     }
     if (notifyProp && openParam === 'chat') {

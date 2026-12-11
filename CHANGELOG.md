@@ -16,6 +16,68 @@ Newest entries at the top of each section.
 - **Tests:** new `guest-success-entry-browser` (390/1280 × IT/EN, every state, wiring). The first full run caught a regression (`entry-submission-browser`): the new call in the shared entry-update code broke the code display where the box is absent; the call is now guarded so the entry view never depends on the confirmation box. Local `npm run test:all` **PASS 186 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 187 / FAIL 0 / SKIP 0**.
 - **Shipped:** PR #375 merged as `851f9c7`; production `index.html` identical to main and serves `renderSuccessEntry`; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
+### Round 84 — Referral program «Invita un host, 2 mesi gratis a testa» (Claude, from 10 December 2026)
+
+**Confirmed by Daniele on 10 December 2026** («go ahead, including recording automatic vs host filing») after the plain-language recap. Specification: `PLAN_round84_referrals.md` (drafted as «Round 83», renumbered). Found while preparing it: `checkins.filing_method` (Round 70) was never written by any code path — all 355 real filed check-ins in production had it NULL — so autofile and host Send now record it (Daniele approved). The phase table is in **Current round — in-flight**.
+
+- **Phase 1 — data model and filing method.**
+  - Migration `20261210120000_round84_referrals.sql` (one migration for the whole round):
+    - `referral_codes`: 8 characters, unambiguous alphabet; each host reads only their own row.
+    - `referrals`: first name only, status, qualifying check-in; server only.
+    - `referral_rewards`: append-only, only banked → applied | void; no delete or truncate for any role, owner included.
+    - `host_contacts.referred_by_user_id`.
+    - Functions: `referral_my_code`, `referral_my_summary`, `referral_banner` (hosts); `referral_request`, `referral_sync`, `referral_qualify`, `referral_reject`, `referral_apply_rewards` (server only).
+    - Action lists: `billing_events` gains `referral_reward_applied`; the admin log gains `referrals_(list|reject)`.
+  - **Filing method:** autofile writes `portal_autofile` and the host's «Invia» writes `portal_host`, in the same update that marks the rows filed. Either one also clears a late-PEC date.
+  - **New guard:** the trigger `checkins_filing_method_guard` refuses a portal value written by a host. Hosts can edit their own check-ins and upload a receipt from the browser, so qualification also requires the immutable `alloggiati_filing_log` row (trigger `autofile`, outcome `filed`).
+- **Phase 2 — request page.**
+  - `invito.html?ref=CODE` (IT/EN): name, e-mail, phone, privacy line and notice, honeypot.
+  - `/api/referral-request` is a rewrite to `/api/guest?referral_request=1` (no new function). The server validates input; rate limits are 5 per address per hour, 20 per day and 30 per code per day.
+  - The answer is the same generic success for invalid or disabled codes, self-referral, existing accounts, existing contacts and the honeypot.
+  - One alert e-mail per new request, through the shared mail helper, to `ADMIN_ALERT_EMAIL` (default the admin Gmail). Logs carry the outcome only.
+- **Phase 3 — admin.**
+  - Ops → «Referral program» (`admin-referrals.js`): every referral with the referrer, contact, status, first automatic filing date and 2 + 2 months.
+  - «Rifiuta» opens an in-page form with a required reason and voids banked months. Admin gate before any read; reject is journalled before it runs.
+  - Status moves to *invited* (existing invite flow) and *registered* (account and subscription with the same e-mail) by `referral_sync`.
+  - Utenti shows a «Segnalato da» chip. IT/EN dictionary entries added (`admin-i18n-dict.js?v=4`).
+- **Phase 4 — qualification and rewards.** `api/_referral-tick.js` runs in the ten-minute Alloggiati tick, after the receipt collector, and never calls the portal.
+  - It qualifies each referral once. For each new one it sends an alert to Daniele and an e-mail to the referrer in the host's language, first name only.
+  - Before the launch the e-mail says «mesi gratuiti accumulati»; never «prova», prices or countdowns.
+  - After the launch, months are added to the last free day: the paid year if the host has paid, else the trial. A lapsed period counts from yesterday. Free-for-life, cancelled and admin accounts keep their months banked. Each application writes one billing event.
+  - «Lancia»: the preview shows each host's banked months; a real launch applies them right away, and the tick retries.
+- **Phase 5 — host console** (`host-referral.js?v=84`).
+  - Card under Oggi: link, Copia, WhatsApp, referrals by first name, months. A 🎁 icon in the header opens it, as does the deep link `?open=referral` from the e-mail.
+  - Banner only after onboarding, never with the billing or onboarding banner, dismissible. It comes back at most once every 30 days, and only after a new automatic filing.
+  - Nothing in the admin `?p=` view. Guide FAQ IT/EN (`_HG_VERSION 84`).
+- **Phase 6 — terms, privacy, records** (partial).
+  - Privacy notice on the request page; register activity 15 «Programma referral»; four lawyer questions in `docs/legal/README.md`.
+  - Production has **14 acceptances of Terms v1**, so the clause is in a draft `legal/CONDIZIONI_GENERALI_v2.md` art. 4.9. It is **not published**: that needs the lawyer's answers, re-acceptance by those 14 hosts, and 30 days' notice (art. 14.1). Daniele's decision.
+- **Tests (new, all in the full suite):**
+  - `round84-referrals-db` (12)
+  - `round84-filing-method`; `alloggiati-evidence` extended
+  - `round84-referral-request` (6, on the real database function)
+  - `round84-referral-page-browser` (390/1440 × IT/EN)
+  - `round84-admin-referrals` (7)
+  - `round84-admin-referrals-browser` (390/1440 × IT/EN)
+  - `round84-apply-rewards-db` (5: month-end, daylight saving, lapsed, paid, free, once)
+  - `round84-referral-tick` (6)
+  - `round84-host-referral-browser` (390/1440 × IT/EN + banner rules)
+  - `round67-ropa` updated for activity 15
+- **Phase 1 gate:** local `npm run test:all` **PASS 194 / FAIL 2 / SKIP 0**.
+  - `share-browser`: the named container-only failure.
+  - `support-whatsapp`: failed because the unfinished Phase 2 file appeared during the run; it passes after the fix.
+  - CI `regression` on `9c89e00`: **success**.
+- **Phases 1–6 gate:** local `npm run test:all` **PASS 202 / FAIL 1 / SKIP 0** (named container-only `share-browser`). All 9 new Round 84 files pass, and so does `admin-i18n-browser`, which walks the real console in both languages.
+- **CI on `2e678d4` failed** on `unsaved-forms-browser`, not on Round 84 code. Its fictional booking checked out on 10 Dec 2026, so after midnight in Rome (11 Dec) it stopped being «upcoming». The Share panel then showed no booking and no defaults section. Unchanged `main` fails the same way. Fixed by keeping the fixture's checkout 60 days in the future; the test passes again (390/1280 × IT/EN).
+- **CI `regression` on `f87ce14`: success** (all of Round 84 plus the fixture fix).
+- **Production database (11 Dec):** Daniele said «Ok on both points. Apply the database change». So the card and banner wording and the alert address (welcomebnbadmin@gmail.com) are confirmed. Migration `round84_referrals` applied (version `20261211013606`). Verified:
+  - RLS is on for all three tables. Anon has no privilege at all; signed-in hosts may only SELECT `referral_codes`; nobody can DELETE.
+  - Host functions: authenticated yes, anon no. Server functions: service role only.
+  - All four triggers are present; the filing-method guard is not SECURITY DEFINER.
+  - `billing_events` accepts `referral_reward_applied`; the admin log accepts `referrals_(list|reject)`. Tables start empty (0/0/0).
+  - **Live probe, rolled back:** a host setting `portal_autofile` on a test check-in → refused («recorded by the server only»); anon calling `referral_my_summary` → «permission denied»; service role → allowed.
+  - **Schema drift:** the project's comparison (`lib/schema-drift.js`) against the production migration list gives **55/55** committed files applied, including `round84_referrals`.
+
 ### Round 83 — Audit fixes (Claude, from 10 December 2026)
 
 **Confirmed by Daniele on 9 December 2026** («Go ahead, finish Round 82 then Round 83»). Specification: `PLAN_round83_audit_fixes.md`. Source: GPT audit summary of main at `e10d4e6` (attachments not shared); every finding re-checked against the code by Claude — all seven confirmed. The phase table is in **Current round — in-flight**.
@@ -1872,6 +1934,22 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 84 — Referral program: «Invita un host, 2 mesi gratis a testa»**
+
+Daniele confirmed on 10 December 2026 («go ahead, including recording automatic vs host filing»). Specification: `PLAN_round84_referrals.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Data model + filing method | in-progress — Claude Opus 5.5: code + tests done, CI green; **migration waits for Daniele's «ready»** | Migration (codes, referrals, append-only rewards, functions, grants); autofile → `portal_autofile`, host Send → `portal_host`. PGlite + role probes. |
+| 2 — Access request page and alert | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | `?ref=CODE` page; no enumeration; self/existing refused silently; one alert e-mail. |
+| 3 — Admin | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | «Segnalato da» chip; invite → invited; registration → registered; reject with reason voids rewards. |
+| 4 — Qualification and rewards | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | Ten-minute tick after receipts; rewards once; prelaunch banked; Lancia adds months; e-mails once. |
+| 5 — Host console | in-progress — Claude Opus 5.5: built and tested on the PR; ships with the migration | Card, gift icon, banner rules, guide IT/EN. |
+| 6 — Terms, privacy, records | in-progress — Claude Opus 5.5: notice, ROPA, lawyer questions done; Terms v2 drafted, **publication = Daniele/lawyer** | Clause (v1 or v2 by acceptances), request-page notice, ROPA, lawyer question. |
+| 7 — Regression and close | pending | Full suite, CI, live, schema drift, Daniele's test. |
+
+### Previous round — Round 83 (closed, 10 December 2026)
 
 **Round 83 — Audit fixes (GPT audit of 9 December 2026)**
 

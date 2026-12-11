@@ -70,7 +70,13 @@ Newest entries at the top of each section.
 - **Phases 1–6 gate:** local `npm run test:all` **PASS 202 / FAIL 1 / SKIP 0** (named container-only `share-browser`). All 9 new Round 84 files pass, and so does `admin-i18n-browser`, which walks the real console in both languages.
 - **CI on `2e678d4` failed** on `unsaved-forms-browser`, not on Round 84 code. Its fictional booking checked out on 10 Dec 2026, so after midnight in Rome (11 Dec) it stopped being «upcoming». The Share panel then showed no booking and no defaults section. Unchanged `main` fails the same way. Fixed by keeping the fixture's checkout 60 days in the future; the test passes again (390/1280 × IT/EN).
 - **CI `regression` on `f87ce14`: success** (all of Round 84 plus the fixture fix).
-- **Production:** the migration is **not applied yet**; waiting for Daniele's «ready». PR #379 is a draft.
+- **Production database (11 Dec):** Daniele said «Ok on both points. Apply the database change». So the card and banner wording and the alert address (welcomebnbadmin@gmail.com) are confirmed. Migration `round84_referrals` applied (version `20261211013606`). Verified:
+  - RLS is on for all three tables. Anon has no privilege at all; signed-in hosts may only SELECT `referral_codes`; nobody can DELETE.
+  - Host functions: authenticated yes, anon no. Server functions: service role only.
+  - All four triggers are present; the filing-method guard is not SECURITY DEFINER.
+  - `billing_events` accepts `referral_reward_applied`; the admin log accepts `referrals_(list|reject)`. Tables start empty (0/0/0).
+  - **Live probe, rolled back:** a host setting `portal_autofile` on a test check-in → refused («recorded by the server only»); anon calling `referral_my_summary` → «permission denied»; service role → allowed.
+  - **Schema drift:** the project's comparison (`lib/schema-drift.js`) against the production migration list gives **55/55** committed files applied, including `round84_referrals`.
 
 ### Round 83 — Audit fixes (Claude, from 10 December 2026)
 

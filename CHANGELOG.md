@@ -23,6 +23,10 @@ One line per pull request opened by the private audit pipeline (newest first; de
   - **Auto-merge only for contained changes** (squash, after the required `regression` check). Database migrations, dependencies, deployment or security config, auth/admin/permission code, legal texts, deletions, large diffs or anything Claude flags are opened but held for Daniele; CI workflows and agent settings are refused outright.
   - An hourly verifier follows each fix to production: **code verified** = `regression` green on the merge commit in main. **Deployment verified** = Vercel success, `production-live` success, the changed served files byte-identical in production, and the finding's live checks passing. Only then is a finding resolved.
 - **Here:** `audit-canary.txt` (a harmless public file for the end-to-end test) with `scripts/audit-canary.test.mjs`; this CHANGELOG section anchor; AGENTS.md rules.
+- **Tests.**
+  - Pipeline (private repository): 21 tests in GitHub Actions, green, covering signature, validation, authentication, duplicates, recurrence, selection and caps, the change policy, the leak check, patch checking, publishing to a local git remote, and verification states.
+  - Live in the private repository's Actions: an unsigned submission was refused (inbox emptied, only time/hash/reason logged, no finding, no issue); the pipeline's own state commit started no further run; a `repository_dispatch` verify run succeeded.
+  - Here: new `scripts/audit-canary.test.mjs`. Local offline suite: **PASS 150 / FAIL 5 / SKIP 0**, where the 5 need this container's browser path; with it set they pass, so **155 / 0**.
 - **Not connected yet:** the weekly audit publisher, the three private-repository secrets, and «Allow auto-merge» on this repository are owner steps (see the session report).
 
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)

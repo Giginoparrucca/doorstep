@@ -53,6 +53,7 @@ async function runtime(mode,{ledger=[],failureAt=null}={}) {
  soapSend:async()=>{sendCalls++;if(mode==='timeout')throw Object.assign(Error('network timeout'),{code:'timeout'});return {overall:{ok:true},perRow:ids.map(()=>({ok:true}))};},
  sbPatch:async(_query,patch)=>{patches.push(patch);if(mode==='stamp'&&patch.alloggiati_status==='filed')throw Error('DB stamp failed');},
  SUPABASE_URL:'https://fictional.invalid',SERVICE_KEY:'FICTIONAL',fetch:async()=>({ok:true,json:async()=>ids}),
+ rpcCall:async(fn,args)=>{patches.push({rpc:fn,outcome:args.p_outcome||null});return fn==='claim_send_rows'?{ok:true}:ids.length;},
  _releaseClaimAndStamp:async(_ids,reason)=>patches.push({released:reason}),_bumpAttempts:async()=>[],maybeFireFailuresAlert:async()=>{},maybeFireRejectionAlert:async()=>{}});
  vm.runInContext(extract('pauseAutofileRows')+'\n'+extract('processPropertyAutofile'),context);
  await context.processPropertyAutofile({id:property,alloggiati_autofile_mode:'live'});
@@ -60,9 +61,10 @@ async function runtime(mode,{ledger=[],failureAt=null}={}) {
 }
 for(const mode of ['rejected','overall_rejected','mismatch']){const r=await runtime(mode);assert.equal(r.sendCalls,0);assert.ok(r.ledger.some(entry=>entry.outcome==='evidence_failure'));}
 for(const failureAt of [e=>e.stage==='credentials'&&e.event==='started',e=>e.stage==='test'&&e.event==='completed',e=>e.stage==='send'&&e.event==='started']){const r=await runtime('success',{failureAt});assert.equal(r.sendCalls,0);}
-let r=await runtime('success',{failureAt:e=>e.stage==='send'&&e.event==='completed'});assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.alloggiati_status==='correction'));
+let r=await runtime('success',{failureAt:e=>e.stage==='send'&&e.event==='completed'});assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.rpc==='finish_send_claim'&&patch.outcome==='uncertain'),'Round 85: uncertain, not correction');
+assert.ok(r.patches.findIndex(p=>p.rpc==='mark_send_started')>=0,'send start recorded before Send');
 const recovered=await runtime('success',{ledger:r.ledger});assert.equal(recovered.tokenCalls,0);assert.equal(recovered.testCalls,0);assert.equal(recovered.sendCalls,0);assert.ok(recovered.patches.some(patch=>patch.autofile_last_error==='prior_send_requires_review'));
-r=await runtime('timeout');assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.alloggiati_status==='correction'));assert.equal(parseFilingEvidence(r.ledger.at(-1).errorDetail).source,'transport_uncertain');
+r=await runtime('timeout');assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.rpc==='finish_send_claim'&&patch.outcome==='uncertain'));assert.equal(r.patches.some(patch=>patch.alloggiati_status==='correction'),false);assert.equal(parseFilingEvidence(r.ledger.at(-1).errorDetail).source,'transport_uncertain');
 r=await runtime('stamp');assert.ok(r.ledger.some(entry=>parseFilingEvidence(entry.errorDetail).source==='application_database'));
 r=await runtime('success');assert.equal(r.sendCalls,1);assert.ok(r.patches.some(patch=>patch.alloggiati_status==='filed'));
 // Round 84: the automatic filing records itself (referral qualification reads filing_method).
@@ -78,7 +80,7 @@ const begin=api.indexOf('    // ── Mint a fresh token',api.indexOf("  if (ac
 for(const mode of ['rejected','overall_rejected','mismatch','audit_before_send','audit_after_send','timeout','success']){
  let sent=0;const ledger=[];
  const journal=create({persist:async entry=>{const e=parseFilingEvidence(entry.errorDetail);if((mode==='audit_before_send'&&e.stage==='send'&&e.event==='started')||(mode==='audit_after_send'&&e.stage==='send'&&e.event==='completed'))throw Error('store offline');ledger.push(entry);}});
- const context=vm.createContext({supabaseAuthHeaders,console:{warn(){},error(){}},evidence:journal,propertyId:property,checkinIdsFlat:ids,rowsIn:ids.map(id=>({checkin_ids:[id]})),lines,owner:{hostId:'fixture'},creds:{utente:'USER',password:'PASS',wskey:'KEY'},redactSupport:value=>value,logFiling:async()=>{},
+ const context=vm.createContext({supabaseAuthHeaders,console:{warn(){},error(){}},rpcCall:async()=>({ok:true}),finishClaim:async()=>{},claimIds:ids,evidence:journal,propertyId:property,checkinIdsFlat:ids,rowsIn:ids.map(id=>({checkin_ids:[id]})),lines,owner:{hostId:'fixture'},creds:{utente:'USER',password:'PASS',wskey:'KEY'},redactSupport:value=>value,logFiling:async()=>{},
  generateToken:async()=>({token:'TOKEN'}),soapTest:async()=>({overall:{ok:mode!=='overall_rejected'},perRow:mode==='mismatch'?[]:ids.map(()=>({ok:mode!=='rejected',erroreDet:'Original detail'}))}),
  soapSend:async()=>{sent++;if(mode==='timeout')throw Object.assign(Error('timeout'),{code:'timeout'});return {overall:{ok:true},perRow:ids.map(()=>({ok:true}))};},res:{status(){return this;},json(value){return value;}}});
  vm.runInContext('async function probe(){'+api.slice(begin,end)+'}',context);const result=await context.probe();assert.equal(sent,['audit_after_send','timeout','success'].includes(mode)?1:0,mode);if(mode==='timeout'||mode==='audit_after_send')assert.equal(result.send_result_uncertain,true);if(mode==='audit_before_send')assert.equal(result.error_code,'audit_unavailable');

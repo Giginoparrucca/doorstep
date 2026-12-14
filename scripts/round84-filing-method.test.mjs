@@ -17,7 +17,7 @@ const ctx = vm.createContext({ console: { error() {}, warn() {} }, encodeURIComp
 vm.runInContext('async function probe(){' + api.slice(begin, end) + '; return stampError; }', ctx);
 assert.equal(await ctx.probe(), null);
 assert.equal(patches.length, 1);
-assert.deepEqual(JSON.parse(JSON.stringify(patches[0].patch)), { alloggiati_status: 'filed', filed_at: '2026-12-10T10:00:00.000Z', receipt_path: null, filing_method: 'portal_host', late_pec_sent_on: null });
+assert.deepEqual(JSON.parse(JSON.stringify(patches[0].patch)), { alloggiati_status: 'filed', filed_at: '2026-12-10T10:00:00.000Z', receipt_path: null, filing_method: 'portal_host', late_pec_sent_on: null, autofile_claimed_at: null, send_claim_token: null, send_claim_prev_status: null, send_started_at: null });
 assert.match(patches[0].q, new RegExp(`property_id=eq\\.${P}`));
 // The automatic path writes portal_autofile in its stamp (executed in alloggiati-evidence).
 assert.match(api, /alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null, filing_method: 'portal_autofile', late_pec_sent_on: null/);

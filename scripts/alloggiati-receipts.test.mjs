@@ -85,7 +85,7 @@ for (const mode of ['host','autofile']) {
  const context=vm.createContext({console,Date,prop:{id:property},propertyId:property,owner:{hostId:'fixture'},batchCheckinIds:['x'],checkinIdsFlat:['x'],lines:['fixture'],summary:{rows_filed:0,errors:0},
    sbPatch:async(_path,patch)=>Object.assign(record,patch),logFiling:async()=>{},res:{status(){return this},json(v){return v}}});
  const start=api.indexOf(mode==='host'?'    const filedAt = new Date();':'  const filedAt = new Date();',api.indexOf(mode==='host'?"  if (action === 'send')":'async function processPropertyAutofile'));
- const end=mode==='host'?api.indexOf("\n  }\n\n  if (action === 'delete')",start):api.indexOf('\n}\n',start);
+ const end=mode==='host'?api.indexOf("\n    } finally {",start):api.indexOf('\n}\n',start); // Round 85: the send body ends before its reservation finally
  assert.ok(start>=0&&end>start);vm.runInContext('async function finish(){'+api.slice(start,end)+'}',context);await context.finish();
  assert.equal(record.alloggiati_status,'filed');assert.equal(record.receipt_path,null);assert.notEqual(record.filed_at,'2026-10-01T00:00:00Z');
 }

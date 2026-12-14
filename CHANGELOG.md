@@ -7,6 +7,19 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 85 — One police filing per guest, even with simultaneous sends (Claude, from 14 December 2026)
+
+**Confirmed by Daniele on 14 December 2026** («go ahead with Round 85») after the plain-language recap. Specification: `PLAN_round85_alloggiati_send_claim.md`. Source: audit finding `WBNB-R004`; the audit pipeline confirmed it and held it for a Round, because it needs a database change and owner decisions. The phase table is in **Current round — in-flight**.
+
+- **Decisions (Daniele accepted the proposed answers):**
+  1. A guest in «correzione» can still be re-sent with the normal «Invia», but reserved like any other send.
+  2. An uncertain outcome shows «Esito da verificare» with two buttons; never an automatic resend.
+  3. A failure before Send releases the guests at once.
+- **Found while preparing:**
+  - The automatic claim (`claim_autofile_rows`) is defined in production but only in the old root file `migration_round49_autofile.sql`; the live version differs (per-property stale reset, excludes `correction`). Round 85 builds on the live version.
+  - Production today: 29 `pending`, 375 `filed`, none `filing` / `correction`.
+  - The nightly send currently parks an uncertain outcome as `correction`, which a manual «Invia» could then resend; the new `uncertain` state closes that too.
+
 ### Automated audit repairs
 
 One line per pull request opened by the private audit pipeline (newest first; details stay in the private tracker). Written by the pipeline, not by hand.
@@ -1971,11 +1984,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 85 | One police filing per guest even with simultaneous sends (audit finding WBNB-R004, held by the audit pipeline) | `PLAN_round85_alloggiati_send_claim.md` | pending — draft, waiting for Daniele's confirmation and three decisions |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 85 — One police filing per guest, even with simultaneous sends**
+
+Daniele confirmed on 14 December 2026 («go ahead with Round 85»), with the three proposed decisions. Specification: `PLAN_round85_alloggiati_send_claim.md`. Source: audit finding `WBNB-R004` (pipeline-held; linked to this Round in the private tracker).
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Database reservation | shipped — PR #386 — Claude Opus 5.5 | **Migration** `supabase/migrations/20261214120000_round85_send_claim.sql`, **applied to production** on 14 Dec 2026 after Daniele's «ready» as `round85_send_claim`:<br>• four reservation columns on `checkins` (token, previous status, manual/auto source, «send started» time);<br>• `claim_send_rows`: all-or-nothing reservation for a manual send, row-locked (`FOR UPDATE`), refuses with the blocking guests (`already_filed`, `send_in_progress`, `send_uncertain`); a guest in `correction` can be reserved;<br>• `claim_autofile_rows` rebuilt from the live production body, now also skipping `uncertain`;<br>• `mark_send_started`, `finish_send_claim` (release / uncertain), `resolve_uncertain` (filed / resend);<br>• stale reset after 20 min: back to the previous status only if Send never started, otherwise `uncertain`;<br>• trigger: guest identity, document and stay are frozen while `uncertain`;<br>• all functions service-role only.<br><br>**Test** `round85-send-claim-db` (PGlite, live claim body plus the migration applied twice): 8 checks PASS.<br><br>**Production checks:**<br>• before applying, the live `claim_autofile_rows` was identical to the copy the test is built on;<br>• after: migration recorded; the 4 columns and the trigger exist; all six functions run for the service role only (anon and authenticated: no);<br>• probe on one real pending guest inside a transaction that was always rolled back: reserve → ok; second reserve → refused (`filing`); nightly claim → 0; send started → 1; uncertain → 1; identity edit blocked; reserve again → refused; «resend» → back to `pending`;<br>• afterwards production was unchanged (29 pending, 375 filed, no reservation fields set);<br>• schema drift via `lib/schema-drift.js` against `supabase_migrations.schema_migrations`: `{missing: [], ok: true}`, all 56 repository migrations recorded, `round85_send_claim` included. The live drift test itself skips here (no service key in this session). |
+| 2 — Server | done in PR #386 — Claude Opus 5.5 | `api/alloggiati.js`:<br>• manual send reserves every guest right after the ownership check, before credentials, Test or Send; refusals return 409 with the blocking guests; reservation errors return 503 `claim_unavailable` and nothing is sent;<br>• «send started» recorded before the Send call (failure → 503, nothing sent);<br>• a definite failure before or at Test releases the guests; a timeout or stamp failure after Send leaves them `uncertain` (a `finally` block guarantees one of the two);<br>• new action `resolve_uncertain` for the host's two buttons, logged in the filing journal;<br>• nightly send: skips `uncertain`, records «send started», and parks an unclear outcome as `uncertain` instead of `correction`.<br><br>**Test** `round85-send-claim` (5 checks, real handler): two simultaneous manual sends → one Send; refusal and release paths; resolve action; autofile assertions. |
+| 3 — Host console | done in PR #386 — Claude Opus 5.5 | `host-console.html`: Italian/English refusal messages for «già inviati», «Invio già in corso», «Esito da verificare» and service unavailable (this also makes the Round 83 «già inviati» message reachable: it was hidden behind a generic error); group and row pill «⏳ Esito da verificare»; buttons «Risulta inviato» / «Non risulta: invia di nuovo» with confirmation; «segna come inviato» hidden while uncertain; uncertain guests are not exported or re-sent. Guide FAQ IT/EN in `host-guides.js`; guidance in the admin support view.<br><br>**Test** `round85-uncertain-browser` (real `renderCheckins`, 4 runs incl. 375 px with no horizontal scroll): PASS. Updated harnesses: `alloggiati-evidence`, `alloggiati-receipts`, `alloggiati-support`, `round83-alloggiati-refile`, `round84-filing-method`, `autofile-group-isolation`, `onboarding-test-isolation`. |
+| 4 — Tests and close | in-progress — Claude Opus 5.5 | **Code verified, not yet in production.**<br>• Local `npm run test:all` on Phases 1–3: **PASS 206 / FAIL 1 / SKIP 0**. The single failure is `share-browser`, the known container-only Chromium print error («Page is already being printed»); it passes in CI.<br>• The first run had 3 more failures, all old test harnesses that did not yet know the reservation step (`autofile-group-isolation`, `onboarding-test-isolation`, `round83-alloggiati-refile`); fixed in `b883775`.<br>• CI `regression` on `35945da`: **success**.<br><br>**Migration:** applied after Daniele's «ready» and verified (see Phase 1).<br><br>**Next:** merge, deployment check, live smoke, and closing `WBNB-R004` after deployment verification. |
+
+### Previous round — Round 84 (open: Terms v2 and Daniele's test, 14 December 2026)
 
 **Round 84 — Referral program: «Invita un host, 2 mesi gratis a testa»**
 

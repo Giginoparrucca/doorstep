@@ -112,6 +112,34 @@ complete independent work and prepare the smallest concrete remaining action;
 explain the observed blocker and record it in CHANGELOG. Do not invent approval
 or schedule background work without an active agent/verified automation.
 
+## Automated audit repairs
+
+Daniele asked on 14 December 2026 for audit findings to be fixed, tested,
+merged and verified automatically. The pipeline lives in the private
+repository `Giginoparrucca/doorstep-audits` (reports and evidence never come to
+this public repository). Overview: `docs/AUDIT_PIPELINE.md`.
+
+1. A repair run fixes ONE finding. It is not a Round: it does not open,
+   renumber or edit Rounds or PLAN files, and the "Confirm before every new
+   Round" rule does not apply to it. It leaves its changes uncommitted; the
+   pipeline commits, adds the line under `### Automated audit repairs` in
+   CHANGELOG.md and opens the PR (branch `audit-fix/<id>-…`).
+2. Auto-merge is only for contained fixes, after the required `regression`
+   check. Database migrations, dependencies, deployment or security
+   configuration, authentication/admin/permission code, legal texts, deletions
+   and large or ambiguous changes are opened but held for Daniele. CI workflows
+   (`.github/`) and agent settings (`.claude/`) are never changed by a repair.
+3. Public text (PR, commit, CHANGELOG) names the finding ID, severity and a
+   plain summary only: no exploit steps, payloads, evidence quotes, URLs,
+   tokens or personal data.
+4. A human or agent session that sees an open `audit-fix/*` PR does not take it
+   over, rebase it or close it unless Daniele asks; the private tracker owns it.
+   Rounds keep their own branches and CHANGELOG entries as before.
+5. A finding is resolved only after code verification (`regression` green on
+   the merge commit in main) and deployment verification (Vercel deployment,
+   `production-live`, served files, the finding's live checks). Both levels
+   are recorded separately in the private tracker.
+
 ## Round 50 (retired)
 
 The demo environment was retired on 1 December 2026 at Daniele's request: the

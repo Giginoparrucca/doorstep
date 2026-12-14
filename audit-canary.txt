@@ -1,3 +1,3 @@
 WelcomeBnB audit pipeline canary
-last-controlled-run: none
+last-controlled-run: e2e-canary-20261214-01
 This file has no meaning for the application. The private audit pipeline changes the line above in its end-to-end test.

@@ -11,6 +11,8 @@ Newest entries at the top of each section.
 
 One line per pull request opened by the private audit pipeline (newest first; details stay in the private tracker). Written by the pipeline, not by hand.
 
+- **2026-12-14** · `WBNB-CANARY-0001` (info test) — WBNB-CANARY-0001 (info): the audit canary file now records the current controlled pipeline run; canary test and offline suite pass. Offline suite green in the repair run; full `regression` on the pull request.
+
 ### Audit-to-fix pipeline (Claude, 14 December 2026)
 
 **Asked by Daniele:** «each new assessment to reach Claude automatically, so confirmed issues can be fixed, tested, merged and verified without me copying reports between tools». Public overview: `docs/AUDIT_PIPELINE.md`; rules for agents: AGENTS.md «Automated audit repairs».

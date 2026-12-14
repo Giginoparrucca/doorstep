@@ -55,6 +55,7 @@ async function run({ warnOn = [], rejectOn = [], rejectOnRetest = [] } = {}) {
     sbPatch: async (q, patch) => { patches.push({ q: decodeURIComponent(q), patch }); },
     SUPABASE_URL: 'https://fictional.invalid', SERVICE_KEY: 'FICTIONAL',
     fetch: async (_url, init) => ({ ok: true, json: async () => JSON.parse(init.body).p_ids }),
+    rpcCall: async (_fn, args) => ({ ok: true, data: (args && args.p_ids) ? args.p_ids.length : 0 }),
     _releaseClaimAndStamp: async (ids, reason) => { released.push({ ids: [...ids], reason }); },
     _bumpAttempts: async () => [], maybeFireFailuresAlert: async () => {}, maybeFireRejectionAlert: async () => {},
   });

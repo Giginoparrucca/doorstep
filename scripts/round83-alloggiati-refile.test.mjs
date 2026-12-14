@@ -43,5 +43,6 @@ r = await call({ action: 'send', property_id: P, rows: [{ line, checkin_ids: [A,
 assert.notEqual(r.status, 409); assert.notEqual(r.out?.error_code, 'already_filed'); assert.equal(claims, 1, 'Round 85: the guests were reserved'); assert.deepEqual(finishes, ['release'], 'and released when the next step stopped the send'); assert.match(String(r.out?.error_code), /^audit_/, 'past the guard: stops at the next step (filing evidence, not faked here)');
 // 4. The page shows the refusal in the host's language.
 const hc = (await import('node:fs')).readFileSync(new URL('../host-console.html', import.meta.url), 'utf8');
-assert.match(hc, /out\?\.error_code === 'already_filed'[\s\S]{0,200}Alcuni ospiti risultano già inviati ad Alloggiati/);
+assert.match(hc, /case 'already_filed': return it \? `Alcuni ospiti risultano già inviati ad Alloggiati/); // Round 85: shared refusal text
+assert.match(hc, /_sendRefusalMessage\(out, it\)/);
 console.log('PASS round83 Alloggiati re-filing guard: an already-filed guest (status or filed_at) refuses the whole batch before any portal call or credential read; unfiled batches unchanged; host message IT/EN');

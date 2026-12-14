@@ -42,7 +42,7 @@ for(const name of ['exportAlloggiati','exportCSV','exportISTAT','exportCityTax',
 // Execute the real API guard before credentials/transport; even a mixed batch
 // must fail before SOAP and before writing any filing log.
 const api=read('api/alloggiati.js');
-const send=api.slice(api.indexOf("  if (action === 'send')"),api.indexOf('    // ── Load and decrypt credentials',api.indexOf("  if (action === 'send')")));
+const send=api.slice(api.indexOf("  if (action === 'send')"),api.indexOf('    // ── Round 85 (audit WBNB-R004) — reserve every guest',api.indexOf("  if (action === 'send')")));
 let credentialOrSoapCalls=0;
 const guard=vm.createContext({supabaseAuthHeaders,action:'send',body:{rows:[{line:'x',checkin_ids:[test.id]}]},propertyId:'property',SERVICE_KEY:'stub',SUPABASE_URL:'https://stub.invalid',console,
   fetch:async url=> {assert.match(url,/select=id,property_id,is_test,deleted_at/);return {ok:true,json:async()=>[{id:test.id,property_id:'property',is_test:true}]};},

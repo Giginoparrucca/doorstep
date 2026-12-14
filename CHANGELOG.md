@@ -29,7 +29,15 @@ One line per pull request opened by the private audit pipeline (newest first; de
   - Pipeline (private repository): 21 tests in GitHub Actions, green, covering signature, validation, authentication, duplicates, recurrence, selection and caps, the change policy, the leak check, patch checking, publishing to a local git remote, and verification states.
   - Live in the private repository's Actions: an unsigned submission was refused (inbox emptied, only time/hash/reason logged, no finding, no issue); the pipeline's own state commit started no further run; a `repository_dispatch` verify run succeeded.
   - Here: new `scripts/audit-canary.test.mjs`. Local offline suite: **PASS 150 / FAIL 5 / SKIP 0**, where the 5 need this container's browser path; with it set they pass, so **155 / 0**.
-- **Not connected yet:** the weekly audit publisher, the three private-repository secrets, and «Allow auto-merge» on this repository are owner steps (see the session report).
+- **Setup (14 Dec):** Daniele added the three secrets and the switches, and turned on «Allow auto-merge». The private setup check reports every item ready (Claude key valid; repair token can push and reaches `doorstep` only).
+- **End-to-end test (14 Dec), controlled finding `WBNB-CANARY-0001`, all real steps:**
+  - **Intake:** the signed canary was accepted, stored privately and tracked (one private issue).
+  - **First repair attempts:** both failed before Claude started, because the Claude Code Action refused runs started by our own workflow («non-human actor»). The finding was then blocked after 2 attempts, as designed, so no loop. Fixed with `allowed_bots` limited to this repository's workflow token; added an owner «requeue» action, used here.
+  - **Repair:** Claude made the focused change; the policy said contained; the offline suite was green. The pipeline opened [PR #382](https://github.com/Giginoparrucca/doorstep/pull/382) with auto-merge and a public text free of evidence.
+  - **Merge:** GitHub merged it as `c393bbd` after `regression`.
+  - **Verification:** main `regression`, Vercel and `production-live` succeeded; production `audit-canary.txt` was identical; the live check passed. The finding is **resolved (deployed-verified)** and its issue closed.
+  - **Duplicate prevention:** re-sending the identical submission changed nothing (no second issue, no repair run).
+- **Still to connect:** the weekly audit publisher (it must sign and send the JSON; the interface is in the private README).
 
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 

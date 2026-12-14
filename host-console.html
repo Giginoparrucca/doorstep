@@ -5886,7 +5886,7 @@ async function showPanel(id, btn) {
 const _HG_PANELS = ['dashboard','calendar','chat','guestanalytics','contacts','checkins','export','compliance','property','settings','rules','recos','qrlink'];
 // Bump on every host-guides.js change so browsers never see a stale
 // copy even if their cache is aggressive.
-const _HG_VERSION = '84';
+const _HG_VERSION = '85';
 let _hgLoadPromise = null;
 function _hgLoad() {
   if (window.HG) return Promise.resolve();
@@ -8480,6 +8480,7 @@ function renderCheckins() {
     const allFiled    = rows.every(r => r.alloggiati_status === 'filed');
     const anyFiled    = rows.some(r => r.alloggiati_status === 'filed');
     const anyCorrection = rows.some(r => r.alloggiati_status === 'correction');
+    const uncertainIds = rows.filter(r => r.alloggiati_status === 'uncertain').map(r => r.id); // Round 85
     const anyReceipt  = rows.some(r => r.receipt_path);
     const groupStamp  = arrival ? String(arrival).replace(/-/g, '') : new Date().toISOString().slice(0,10).replace(/-/g,'');
     // A unique DOM id for the group's file input so multiple groups can
@@ -8490,7 +8491,9 @@ function renderCheckins() {
     // contains at least one 'correction' row shows an amber "Correction"
     // pill: filed once, needs re-filing after a host or guest edit.
     const allLate = allFiled && rows.every(r => r.filing_method === 'late_questura_pec');
-    const groupPill = allLate
+    const groupPill = uncertainIds.length
+      ? `<span data-guide="checkin-row-status" data-uncertain-pill style="display:inline-block;font-size:0.66rem;padding:3px 10px;background:rgba(176,57,57,0.12);color:#b03939;border:1px solid rgba(176,57,57,0.35);border-radius:12px;font-weight:600;letter-spacing:0.04em;">${it ? '⏳ Esito da verificare' : '⏳ Result to confirm'}</span>`
+      : allLate
       ? `<span data-guide="checkin-row-status" class="late-filed-pill" style="display:inline-block;font-size:0.66rem;padding:3px 10px;background:rgba(47,122,68,0.10);color:#2f7a44;border:1px dashed rgba(47,122,68,0.5);border-radius:12px;font-weight:600;letter-spacing:0.04em;">✓ ${_lateFiledLabel(rows[0])}</span>`
       : anyCorrection
       ? `<span data-guide="checkin-row-status" style="display:inline-block;font-size:0.66rem;padding:3px 10px;background:rgba(232,184,75,0.18);color:#9a6b00;border-radius:12px;font-weight:600;letter-spacing:0.04em;">${it ? '✎ Correzione — da reinviare' : '✎ Correction — needs re-filing'}</span>`
@@ -8521,7 +8524,16 @@ function renderCheckins() {
           onchange="uploadFilingReceiptFromGroup(this, '${groupStamp}')"
           style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;">
       </label>`;
-    const markBtn = allFiled ? '' : `
+    // Round 85 — the host checks the Alloggiati portal and confirms the outcome.
+    const uncertainBtns = uncertainIds.length ? `
+      <span data-uncertain-actions style="display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;">
+        <span style="font-size:0.72rem;color:#b03939;max-width:340px;">${it ? 'Il portale potrebbe aver ricevuto questi ospiti: controlla su Alloggiati Web.' : 'The portal may have received these guests: check Alloggiati Web.'}</span>
+        <button type="button" data-uncertain-filed onclick="event.stopPropagation();resolveUncertainSend('${uncertainIds.join(',')}','filed',this)"
+          style="padding:6px 12px;background:#2f7a44;color:#fff;border:none;border-radius:6px;font-size:0.78rem;cursor:pointer;font-family:inherit;">${it ? '✓ Risulta inviato sul portale' : '✓ Shows as sent on the portal'}</button>
+        <button type="button" data-uncertain-resend onclick="event.stopPropagation();resolveUncertainSend('${uncertainIds.join(',')}','resend',this)"
+          style="padding:6px 12px;background:transparent;color:#b03939;border:1px solid rgba(176,57,57,0.4);border-radius:6px;font-size:0.78rem;cursor:pointer;font-family:inherit;">${it ? 'Non risulta: invia di nuovo' : 'Not there: send again'}</button>
+      </span>` : '';
+    const markBtn = (allFiled || uncertainIds.length) ? '' : `
       <button type="button" data-guide="checkin-markfiled-btn" onclick="markGroupFiledWithoutReceipt(${isSolo ? `'checkin','${rows[0].id}'` : `'group','${bookingCode}','${propertyId}'`})"
         style="padding:6px 12px;background:transparent;color:var(--ink-soft);border:1px solid var(--border);border-radius:6px;font-size:0.78rem;cursor:pointer;font-family:inherit;">
         ${it ? 'Segna inviato' : 'Mark filed'}
@@ -8604,7 +8616,7 @@ function renderCheckins() {
                     aria-label="${it ? 'Espandi/collassa gruppo' : 'Toggle group'}"
                     style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;font-size:0.85rem;color:var(--ink-soft);user-select:none;">${chevron}</span>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                ${groupPill}${rows.some(r => _isLateRow(r)) ? _lateFilingButton(rows.find(r => _isLateRow(r)), it, 'padding:6px 12px;background:rgba(176,57,57,0.1);color:#b03939;border:1px solid rgba(176,57,57,0.4);border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;font-family:inherit;') : ''}${uploadBtn}${markBtn}${reopenBtn}${groupStatusMsg}
+                ${groupPill}${uncertainBtns}${rows.some(r => _isLateRow(r)) ? _lateFilingButton(rows.find(r => _isLateRow(r)), it, 'padding:6px 12px;background:rgba(176,57,57,0.1);color:#b03939;border:1px solid rgba(176,57,57,0.4);border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;font-family:inherit;') : ''}${uploadBtn}${markBtn}${reopenBtn}${groupStatusMsg}
                 ${propertyData?.entry_checkin_required===true&&!isSolo?entryReleaseControls(bookingCode,rows[0].is_test===true,arrival,rows[0].departure_date):''}
               </div>
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -8627,6 +8639,8 @@ function renderCheckins() {
       // downloaded a .txt knows this one needs a fresh export.
       const rowPill = c.alloggiati_status === 'filed'
         ? `<span style="display:inline-block;font-size:0.6rem;padding:1px 6px;background:rgba(47,122,68,0.14);color:#2f7a44;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;" title="${it ? 'Inviato ad Alloggiati' : 'Filed on Alloggiati'}">${it ? '✓' : '✓'}</span>`
+        : c.alloggiati_status === 'uncertain'
+          ? `<span data-uncertain-row style="display:inline-block;font-size:0.6rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;" title="${it ? 'Esito da verificare sul portale' : 'Result to confirm on the portal'}">⏳</span>`
         : c.alloggiati_status === 'correction'
           ? `<span style="display:inline-block;font-size:0.6rem;padding:1px 6px;background:rgba(232,184,75,0.18);color:#9a6b00;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;" title="${it ? 'Correzione — da reinviare' : 'Correction — needs re-filing'}">${it ? '✎' : '✎'}</span>`
           : `<span style="display:inline-block;font-size:0.6rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;" title="${it ? 'Da inviare ad Alloggiati' : 'Not filed on Alloggiati'}">${it ? '⚠' : '⚠'}</span>`;
@@ -10224,9 +10238,26 @@ async function _alloggiatiApi(action, body) {
     const msg = (json && json.error) || `HTTP ${res.status}`;
     const err = new Error(msg);
     err.status = res.status;
+    err.body = json; // Round 85: refusals (409) carry error_code / rows for the host message
     throw err;
   }
   return json;
+}
+
+// Round 83 / Round 85 — the server refuses a send without sending anything:
+// already filed, another send in progress, a send waiting for confirmation.
+function _sendRefusalMessage(out, it) {
+  const rows = (out && Array.isArray(out.rows) && out.rows.length) ? (it ? ` (righe ${out.rows.join(', ')})` : ` (rows ${out.rows.join(', ')})`) : '';
+  switch (out && out.error_code) {
+    case 'already_filed': return it ? `Alcuni ospiti risultano già inviati ad Alloggiati${rows}: non è stato inviato nulla. Ricarica la pagina per aggiornare l'elenco.`
+      : `Some guests are already filed with Alloggiati${rows}: nothing was sent. Reload the page to refresh the list.`;
+    case 'send_in_progress': return it ? `Invio già in corso per questi ospiti${rows}: attendi l'esito. Non è stato inviato nulla di nuovo.`
+      : `A send for these guests is already in progress${rows}: wait for its result. Nothing new was sent.`;
+    case 'send_uncertain': return it ? `Alcuni ospiti hanno un invio con esito da verificare${rows}: controlla sul portale Alloggiati e conferma («Risulta inviato» o «Non risulta») prima di inviare di nuovo. Non è stato inviato nulla.`
+      : `Some guests have a send waiting for confirmation${rows}: check the Alloggiati portal and confirm («Shows as sent» or «Not there») before sending again. Nothing was sent.`;
+    case 'claim_unavailable': return it ? 'Non è stato possibile prenotare l\'invio: non è stato inviato nulla. Riprova tra poco.' : 'The send could not be reserved: nothing was sent. Try again shortly.';
+    default: return null;
+  }
 }
 
 async function loadAlloggiatiCard() {
@@ -11372,7 +11403,8 @@ function _prepareAlloggiatiExport(opts = {}) {
   // as sent (by hand or by the portal) must never be filed again; the portal
   // flags the duplicates as errors (Casa Flora: yesterday's two guests, filed
   // by hand and marked sent, were in today's file and validation).
-  const isFiled = c => c.alloggiati_status === 'filed' || c.alloggiati_status === 'filing';
+  // Round 85: 'uncertain' guests may already be with the Police — never in a new file or send.
+  const isFiled = c => ['filed', 'filing', 'uncertain'].includes(c.alloggiati_status);
   const excludeFiled = opts.excludeFiled !== false;
   const baseSet = excludeFiled ? exportCheckins.filter(c => !isFiled(c)) : exportCheckins;
   const skippedFiledCount = excludeFiled ? (exportCheckins.length - baseSet.length) : 0;
@@ -11567,10 +11599,8 @@ async function sendToAlloggiati(btn) {
     const out = await _alloggiatiApi('send', { property_id: propertyId, rows: rowsPayload });
     if (!out || out.ok === false) {
       // Round 83: the server refuses guests already filed with Alloggiati (never filed twice).
-      const msg = out?.error_code === 'already_filed'
-        ? (it ? `Alcuni ospiti risultano già inviati ad Alloggiati (righe ${(out.rows || []).join(', ')}): non è stato inviato nulla. Ricarica la pagina per aggiornare l'elenco.`
-              : `Some guests are already filed with Alloggiati (rows ${(out.rows || []).join(', ')}): nothing was sent. Reload the page to refresh the list.`)
-        : (out && out.error) ? out.error : (it ? 'Invio fallito.' : 'Send failed.');
+      const msg = _sendRefusalMessage(out, it)
+        || ((out && out.error) ? out.error : (it ? 'Invio fallito.' : 'Send failed.'));
       // If the server returned per_row (validation_failed / send_partial),
       // show them in the shared results modal so the host can see which
       // guest was the problem.
@@ -11594,7 +11624,9 @@ async function sendToAlloggiati(btn) {
     try { if (typeof loadAllData === 'function') await loadAllData(); } catch(_) {}
   } catch (e) {
     console.warn('[alloggiati] send failed:', e.message);
-    alert((it ? 'Invio fallito: ' : 'Send failed: ') + e.message);
+    const refusal = _sendRefusalMessage(e && e.body, it); // Round 85: 409 refusals arrive here
+    alert(refusal || ((it ? 'Invio fallito: ' : 'Send failed: ') + e.message));
+    if (refusal) { try { if (typeof loadAllData === 'function') await loadAllData(); } catch(_) {} }
   } finally {
     if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = origLabel; }
   }
@@ -15204,6 +15236,28 @@ async function uploadFilingReceipt(scope, ids, inputEl, groupStampFromCaller) {
 // the upload path. Confirms in plain language what's given up (no
 // 5-year receipt on file); the upload flow can still attach a receipt
 // later and it backfills every row in the group.
+// Round 85 — confirm an uncertain send after checking Alloggiati Web.
+// 'filed' → marked sent (receipt collected as usual); 'resend' → back to «da
+// inviare». Server action resolve_uncertain (owner only, journalled).
+async function resolveUncertainSend(idsCsv, outcome, btn) {
+  const it = hostLang === 'it';
+  const ids = String(idsCsv || '').split(',').filter(Boolean);
+  if (!ids.length) return;
+  const q = outcome === 'filed'
+    ? (it ? `Hai controllato su Alloggiati Web e ${ids.length === 1 ? "l'ospite risulta inviato" : `i ${ids.length} ospiti risultano inviati`}?\n\nVerranno segnati come inviati.` : `Did you check Alloggiati Web and ${ids.length === 1 ? 'the guest shows' : `the ${ids.length} guests show`} as sent?\n\nThey will be marked as sent.`)
+    : (it ? `Hai controllato su Alloggiati Web e ${ids.length === 1 ? "l'ospite NON risulta" : 'gli ospiti NON risultano'}?\n\nTorneranno «da inviare» e potrai inviarli di nuovo.` : `Did you check Alloggiati Web and ${ids.length === 1 ? 'the guest is' : 'the guests are'} NOT there?\n\nThey go back to «to send» and you can send them again.`);
+  if (!confirm(q)) return;
+  if (btn) btn.disabled = true;
+  try {
+    await _alloggiatiApi('resolve_uncertain', { property_id: propertyId, checkin_ids: ids, outcome });
+    toast(outcome === 'filed' ? (it ? '✓ Segnati come inviati' : '✓ Marked as sent') : (it ? 'Tornati «da inviare»' : 'Back to «to send»'));
+  } catch (e) {
+    toast((it ? 'Aggiornamento non riuscito: ' : 'Update failed: ') + ((e && e.body && e.body.error_code === 'not_uncertain') ? (it ? 'esito già confermato, ricarico.' : 'already confirmed, reloading.') : e.message));
+  }
+  try { if (typeof loadAllData === 'function') await loadAllData(); } catch (_) {}
+  if (btn) btn.disabled = false;
+}
+
 async function markGroupFiledWithoutReceipt(scope, arg1, arg2) {
   const it = hostLang === 'it';
   let count = 1;

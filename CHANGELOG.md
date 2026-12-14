@@ -37,7 +37,11 @@ One line per pull request opened by the private audit pipeline (newest first; de
   - **Merge:** GitHub merged it as `c393bbd` after `regression`.
   - **Verification:** main `regression`, Vercel and `production-live` succeeded; production `audit-canary.txt` was identical; the live check passed. The finding is **resolved (deployed-verified)** and its issue closed.
   - **Duplicate prevention:** re-sending the identical submission changed nothing (no second issue, no repair run).
-- **Still to connect:** the weekly audit publisher (it must sign and send the JSON; the interface is in the private README).
+- **Signing route for the weekly ChatGPT audit (14 Dec).** ChatGPT can commit to the private repository but cannot hold the signing key.
+  - It commits the **unsigned** JSON to `submit/<run_id>.json`. A workflow there checks the pushing account (`AUDIT_PUBLISHER_LOGINS`, default the owner), validates the content, signs it with the stored secret (never printed or written) and runs the normal intake.
+  - Unit tests: 5 new, 26 total.
+  - Live test: an unsigned report was accepted and signed in Actions; re-sending the identical file counted as a duplicate (nothing re-recorded); a file carrying its own `signature` was refused, with only its hash and the reason logged.
+- **Next:** ChatGPT's first real weekly report. If its connector commits as a bot account, the rejection log names it, and it gets added to `AUDIT_PUBLISHER_LOGINS`.
 
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 

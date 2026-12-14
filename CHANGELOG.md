@@ -7,6 +7,28 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Automated audit repairs
+
+One line per pull request opened by the private audit pipeline (newest first; details stay in the private tracker). Written by the pipeline, not by hand.
+
+### Audit-to-fix pipeline (Claude, 14 December 2026)
+
+**Asked by Daniele:** «each new assessment to reach Claude automatically, so confirmed issues can be fixed, tested, merged and verified without me copying reports between tools». Public overview: `docs/AUDIT_PIPELINE.md`; rules for agents: AGENTS.md «Automated audit repairs».
+
+- **Private side:** new private repository `Giginoparrucca/doorstep-audits` (this repository is public, so reports and evidence never come here).
+  - The audit publisher sends one signed JSON per run: run ID, timestamp, audited repository and commit, stable finding IDs, severity, evidence, affected code and acceptance criteria.
+  - Intake accepts a submission only from an authorised account **and** with a valid HMAC signature. It stores the report privately and keeps one tracked finding (and one private issue) per stable ID, so a recurring finding is never duplicated.
+  - Repairs run one at a time with the official Claude Code Action in agent mode: read-only token, strict tool list, no web tools, 45 min / 60 turns, at most 4 runs a day, 2 attempts per finding.
+  - The patch is checked on a runner with no secrets (change policy + `npm test`). Then a PR is opened here.
+  - **Auto-merge only for contained changes** (squash, after the required `regression` check). Database migrations, dependencies, deployment or security config, auth/admin/permission code, legal texts, deletions, large diffs or anything Claude flags are opened but held for Daniele; CI workflows and agent settings are refused outright.
+  - An hourly verifier follows each fix to production: **code verified** = `regression` green on the merge commit in main. **Deployment verified** = Vercel success, `production-live` success, the changed served files byte-identical in production, and the finding's live checks passing. Only then is a finding resolved.
+- **Here:** `audit-canary.txt` (a harmless public file for the end-to-end test) with `scripts/audit-canary.test.mjs`; this CHANGELOG section anchor; AGENTS.md rules.
+- **Tests.**
+  - Pipeline (private repository): 21 tests in GitHub Actions, green, covering signature, validation, authentication, duplicates, recurrence, selection and caps, the change policy, the leak check, patch checking, publishing to a local git remote, and verification states.
+  - Live in the private repository's Actions: an unsigned submission was refused (inbox emptied, only time/hash/reason logged, no finding, no issue); the pipeline's own state commit started no further run; a `repository_dispatch` verify run succeeded.
+  - Here: new `scripts/audit-canary.test.mjs`. Local offline suite: **PASS 150 / FAIL 5 / SKIP 0**, where the 5 need this container's browser path; with it set they pass, so **155 / 0**.
+- **Not connected yet:** the weekly audit publisher, the three private-repository secrets, and «Allow auto-merge» on this repository are owner steps (see the session report).
+
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 
 **Reported by Ezio Fogliata (7contrade) via Daniele:** a guest completed online check-in but «non ha ricevuto la conferma con lo sblocco del codice di accesso»; the host sent the code himself.

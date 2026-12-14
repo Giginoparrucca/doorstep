@@ -1971,6 +1971,7 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
+| 85 | One police filing per guest even with simultaneous sends (audit finding WBNB-R004, held by the audit pipeline) | `PLAN_round85_alloggiati_send_claim.md` | pending — draft, waiting for Daniele's confirmation and three decisions |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 

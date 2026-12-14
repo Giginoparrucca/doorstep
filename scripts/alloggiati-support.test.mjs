@@ -40,7 +40,7 @@ console.log('PASS Alloggiati support auth/property/test/audit gates, no Send/no 
 const sendStart=api.indexOf("  if (action === 'send')");const mint=api.indexOf('    // ── Mint a fresh token',sendStart),stop=api.indexOf('    // ── Send succeeded.',mint);const branch=api.slice(mint,stop);
 for(const scenario of ['auth','test_transport','test_rejected','send_transport','send_rejected','send_partial','success']){
  const audit=[];let sent=0;
- const context=vm.createContext({console:{warn(){},error(){}},propertyId:property,checkinIdsFlat:[id],rowsIn:[{checkin_ids:[id]}],lines:['X'.repeat(168)],owner:{hostId:'owner'},creds:{utente:'USERSECRET',password:'PASSSECRET',wskey:'KEYSECRET'},redactSupport,
+ const rpcs=[];const context=vm.createContext({console:{warn(){},error(){}},rpcCall:async(fn,args)=>{rpcs.push([fn,args.p_outcome||null]);return {ok:true};},finishClaim:async o=>{rpcs.push(['finish',o]);},claimIds:[id],propertyId:property,checkinIdsFlat:[id],rowsIn:[{checkin_ids:[id]}],lines:['X'.repeat(168)],owner:{hostId:'owner'},creds:{utente:'USERSECRET',password:'PASSSECRET',wskey:'KEYSECRET'},redactSupport,
  evidence:{run:async(_stage,operation)=>operation({}),redact:value=>value},logFiling:async item=>audit.push(item),
  generateToken:async()=>{if(scenario==='auth')throw Error('PASSSECRET');return {token:'TOKENSECRET'};},
  soapTest:async()=>{if(scenario==='test_transport')throw Error('PASSSECRET');return {overall:{ok:true},perRow:[{ok:scenario!=='test_rejected',erroreDes:'Bad field',erroreDet:'Data nascita non valida'}]};},

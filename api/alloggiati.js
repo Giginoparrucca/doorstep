@@ -39,7 +39,7 @@ import { rejectInvalidEnvironment, SUPABASE_URL, SUPABASE_ANON_KEY, APP_BASE_URL
 
 import { applyCors } from './_cors.js';
 import { createRequire } from 'node:module';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { encryptCredentials, decryptCredentials } from './_alloggiati-crypto.js';
 import {
   generateToken,
@@ -163,6 +163,17 @@ async function sbDelete(pathAndQuery) {
 // NOT NULL constraints on the pre-INSERT row BEFORE ON CONFLICT can
 // redirect to UPDATE, so an upsert body missing credentials_enc
 // always fails 23502 even when a row for property_id exists.
+// Round 85 — service-role RPC (send reservations). Throws on any non-2xx.
+async function rpcCall(fn, args) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+  });
+  if (!res.ok) throw new Error(`rpc ${fn} ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+  return res.json().catch(() => null);
+}
+
 async function sbPatch(pathAndQuery, body) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
     method: 'PATCH',
@@ -366,7 +377,7 @@ async function processPropertyAutofile(prop) {
     candidates = await sbGet(
       `checkins?property_id=eq.${encodeURIComponent(prop.id)}` +
       '&is_test=eq.false&deleted_at=is.null&autofile_excluded=eq.false' +
-      '&alloggiati_status=not.in.(filed,filing,correction)' +
+      '&alloggiati_status=not.in.(filed,filing,correction,uncertain)' +
       `&arrival_date=in.(${today},${yesterday})` +
       '&select=*&order=booking_code.asc.nullslast,guest_type.asc,submitted_at.asc'
     );
@@ -712,6 +723,15 @@ async function processPropertyAutofile(prop) {
   }
 
   let sendOutcome;
+  // Round 85 — from here the outcome can only be filed or uncertain: a stale
+  // reservation is never put back in the queue once Send has started.
+  try { await rpcCall('mark_send_started', { p_property: prop.id, p_ids: batchCheckinIds }); }
+  catch (e) {
+    await _releaseClaimAndStamp(batchCheckinIds, 'send_start_not_recorded');
+    console.warn('[autofile_tick]', prop.id, 'mark_send_started failed:', e.message);
+    summary.errors += batchCheckinIds.length;
+    return summary;
+  }
   try {
     sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: batchLines }, options));
   } catch (e) {
@@ -752,7 +772,8 @@ async function processPropertyAutofile(prop) {
     const idsList = batchCheckinIds.map(x => `"${x}"`).join(',');
     // Round 84: record that WelcomeBnB filed these automatically (referral
     // qualification reads it; hosts can never write this value).
-    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null, filing_method: 'portal_autofile', late_pec_sent_on: null };
+    const patch = { alloggiati_status: 'filed', filed_at: filedAtIso, receipt_path: null, filing_method: 'portal_autofile', late_pec_sent_on: null,
+      send_claim_token: null, send_claim_prev_status: null, send_started_at: null };
     if (receiptPath) patch.receipt_path = receiptPath;
     await sbPatch(
       `checkins?id=in.(${encodeURIComponent(idsList)})&property_id=eq.${encodeURIComponent(prop.id)}`,
@@ -1147,9 +1168,13 @@ async function _sendAutofileAlert(prop, kind, texts) {
   } catch (e) { console.warn('[autofile_tick] notify', kind, 'failed:', e.message); }
 }
 
+// Round 85 — an automatic send whose outcome is not certain becomes
+// 'uncertain' («Esito da verificare»): never resent automatically or by «Invia»
+// until the host checks the portal (before: parked as 'correction').
 async function pauseAutofileRows(propertyId, ids, reason) {
+  await rpcCall('finish_send_claim', { p_property: propertyId, p_ids: ids, p_outcome: 'uncertain' });
   const list = ids.map(id=>`"${id}"`).join(',');
-  await sbPatch(`checkins?property_id=eq.${encodeURIComponent(propertyId)}&id=in.(${encodeURIComponent(list)})`, {alloggiati_status:'correction',autofile_last_error:reason,autofile_last_attempt_at:new Date().toISOString(),autofile_claimed_at:null});
+  await sbPatch(`checkins?property_id=eq.${encodeURIComponent(propertyId)}&id=in.(${encodeURIComponent(list)})`, {autofile_last_error:reason,autofile_last_attempt_at:new Date().toISOString()});
 }
 
 async function logFiling({ propertyId, trigger, checkinIds, outcome, errorCode = null, errorDetail = null, receiptPath = null, actor = null, strict = false }) {
@@ -1587,6 +1612,36 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Ownership check failed' });
     }
 
+    // ── Round 85 (audit WBNB-R004) — reserve every guest before anything
+    // talks to the portal. All or nothing: if another send (a second tap, a
+    // second tab, the nightly automatic one) holds any of them, or one is
+    // waiting for the host to confirm an uncertain send, nothing is sent.
+    const claimToken = randomUUID();
+    const claimIds = Array.from(new Set(checkinIdsFlat));
+    const rowsOf = ids => rowsIn.map((r, i) => (r.checkin_ids || []).some(id => ids.includes(id)) ? i + 1 : null).filter(Boolean);
+    try {
+      const claim = await rpcCall('claim_send_rows', { p_property: propertyId, p_ids: claimIds, p_token: claimToken });
+      if (!claim || claim.ok !== true) {
+        const st = (claim && claim.statuses) || {};
+        const blocked = (claim && claim.blocked) || [];
+        const uncertainIds = blocked.filter(id => st[id] === 'uncertain');
+        if (uncertainIds.length) return res.status(409).json({ error: 'Some guests have a send to confirm on the Alloggiati portal first — nothing was sent.', error_code: 'send_uncertain', rows: rowsOf(uncertainIds) });
+        if (blocked.some(id => st[id] === 'filed')) return res.status(409).json({ error: 'Some guests are already filed with Alloggiati — nothing was sent.', error_code: 'already_filed', rows: rowsOf(blocked.filter(id => st[id] === 'filed')) });
+        return res.status(409).json({ error: 'A send for these guests is already in progress — nothing was sent. Wait for its result.', error_code: 'send_in_progress', rows: rowsOf(blocked) });
+      }
+    } catch (e) {
+      console.warn('[alloggiati] send: reservation failed:', e.message);
+      return res.status(503).json({ error: 'Could not reserve the guests for sending — nothing was sent. Try again in a moment.', error_code: 'claim_unavailable' });
+    }
+    // held → released on any exit before Send; started → uncertain unless the
+    // send is explicitly recorded as filed or released.
+    let claimState = 'held';
+    const finishClaim = async outcome => {
+      try { await rpcCall('finish_send_claim', { p_property: propertyId, p_ids: claimIds, p_outcome: outcome }); claimState = 'done'; }
+      catch (e) { console.warn('[alloggiati] send: finish_send_claim failed:', outcome, e.message); }
+    };
+    try {
+
 
     // ── Load and decrypt credentials, durably recording failure ──
     const evidence = createFilingEvidence({persist: logFiling, propertyId, trigger:'host', checkinIds:checkinIdsFlat, lines, rowIds:rowsIn.map(row=>row.checkin_ids), actor:owner.hostId});
@@ -1643,10 +1698,17 @@ export default async function handler(req, res) {
     }
 
     // ── Send the batch (this is the legally-consequential call) ──
+    try { await rpcCall('mark_send_started', { p_property: propertyId, p_ids: claimIds }); claimState = 'started'; }
+    catch (e) {
+      console.warn('[alloggiati] send: mark_send_started failed:', e.message);
+      return res.status(503).json({ ok: false, error: 'Could not record the start of the send — nothing was sent. Try again in a moment.', error_code: 'claim_unavailable' });
+    }
     let sendOutcome;
     try {
       sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: lines }, options));
     } catch (e) {
+      // Not uncertain = the request never reached the portal: release.
+      if (!e.sendUncertain) await finishClaim('release');
       const portalMsg = e.message || 'Alloggiati Send failed';
       console.warn('[alloggiati] send: Send failed:', e.code, portalMsg);
       await recordHostFailure('send_transport_error', e.code || 'portal_error', portalMsg);
@@ -1657,6 +1719,7 @@ export default async function handler(req, res) {
     // calls), do NOT stamp any check-ins — the batch is in an
     // ambiguous state and the host needs to check the portal.
     if (!sendOutcome.overall.ok) {
+      await finishClaim('release'); // the portal refused the whole batch: nothing was filed
       await recordHostFailure('send_rejected', sendOutcome.overall.code || 'portal_error', [sendOutcome.overall.erroreDes, sendOutcome.overall.erroreDet].filter(Boolean).join(': '));
       return res.status(200).json({
         ok: false,
@@ -1699,6 +1762,7 @@ export default async function handler(req, res) {
         receipt_path: null, // a new/corrected filing needs its new daily receipt
         filing_method: 'portal_host', // Round 84: sent by the host's «Invia» (never counts for referrals)
         late_pec_sent_on: null,
+        autofile_claimed_at: null, send_claim_token: null, send_claim_prev_status: null, send_started_at: null, // Round 85
       };
       if (receiptPath) patch.receipt_path = receiptPath;
       const idsList = Array.from(new Set(checkinIdsFlat)).map(x => `"${x}"`).join(',');
@@ -1706,6 +1770,7 @@ export default async function handler(req, res) {
         `checkins?id=in.(${encodeURIComponent(idsList)})&property_id=eq.${encodeURIComponent(propertyId)}`,
         patch,
       );
+      claimState = 'done'; // Round 85: filed, the reservation is over
     } catch (e) {
       // The filing itself is safe; the row stamps aren't. Return a
       // clear warning so the UI can show a "filed at portal but our
@@ -1738,6 +1803,29 @@ export default async function handler(req, res) {
       stamp_error: stampError,
       per_row: lines.map((_, i) => ({ idx: i + 1, ok: true })),
     });
+    } finally {
+      // Round 85: no exit leaves a reservation behind. Before Send → release;
+      // after Send started without a recorded result → uncertain (the host
+      // confirms on the portal; never resent automatically).
+      if (claimState === 'held') await finishClaim('release');
+      else if (claimState === 'started') await finishClaim('uncertain');
+    }
+  }
+
+  // Round 85 — the host resolves a send whose outcome was uncertain, after
+  // checking the Alloggiati portal: «Risulta inviato» → filed; «Non risulta:
+  // invia di nuovo» → back to its previous status. Owner only; journalled.
+  if (action === 'resolve_uncertain') {
+    const ids = Array.isArray(body.checkin_ids) ? [...new Set(body.checkin_ids.filter(x => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))] : [];
+    const outcome = body.outcome;
+    if (!ids.length || ids.length > 200) return res.status(400).json({ error: 'checkin_ids must list 1-200 check-ins', error_code: 'bad_request' });
+    if (!['filed', 'resend'].includes(outcome)) return res.status(400).json({ error: 'outcome must be filed or resend', error_code: 'bad_request' });
+    let updated;
+    try { updated = await rpcCall('resolve_uncertain', { p_property: propertyId, p_ids: ids, p_outcome: outcome }); }
+    catch (e) { console.warn('[alloggiati] resolve_uncertain failed:', e.message); return res.status(503).json({ error: 'Could not update the guests. Try again in a moment.', error_code: 'unavailable' }); }
+    await logFiling({ propertyId, trigger: 'host', checkinIds: ids, outcome: outcome === 'filed' ? 'uncertain_confirmed_filed' : 'uncertain_released', actor: owner.hostId });
+    if (Number(updated) !== ids.length) return res.status(409).json({ ok: false, updated: Number(updated) || 0, error: 'Some guests were not waiting for confirmation (already resolved?). Reload the page.', error_code: 'not_uncertain' });
+    return res.status(200).json({ ok: true, updated: Number(updated) });
   }
 
   if (action === 'delete') {

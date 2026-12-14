@@ -7,6 +7,19 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 85 — One police filing per guest, even with simultaneous sends (Claude, from 14 December 2026)
+
+**Confirmed by Daniele on 14 December 2026** («go ahead with Round 85») after the plain-language recap. Specification: `PLAN_round85_alloggiati_send_claim.md`. Source: audit finding `WBNB-R004`; the audit pipeline confirmed it and held it for a Round, because it needs a database change and owner decisions. The phase table is in **Current round — in-flight**.
+
+- **Decisions (Daniele accepted the proposed answers):**
+  1. A guest in «correzione» can still be re-sent with the normal «Invia», but reserved like any other send.
+  2. An uncertain outcome shows «Esito da verificare» with two buttons; never an automatic resend.
+  3. A failure before Send releases the guests at once.
+- **Found while preparing:**
+  - The automatic claim (`claim_autofile_rows`) is defined in production but only in the old root file `migration_round49_autofile.sql`; the live version differs (per-property stale reset, excludes `correction`). Round 85 builds on the live version.
+  - Production today: 29 `pending`, 375 `filed`, none `filing` / `correction`.
+  - The nightly send currently parks an uncertain outcome as `correction`, which a manual «Invia» could then resend; the new `uncertain` state closes that too.
+
 ### Automated audit repairs
 
 One line per pull request opened by the private audit pipeline (newest first; details stay in the private tracker). Written by the pipeline, not by hand.
@@ -1971,11 +1984,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 85 | One police filing per guest even with simultaneous sends (audit finding WBNB-R004, held by the audit pipeline) | `PLAN_round85_alloggiati_send_claim.md` | pending — draft, waiting for Daniele's confirmation and three decisions |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 85 — One police filing per guest, even with simultaneous sends**
+
+Daniele confirmed on 14 December 2026 («go ahead with Round 85»), with the three proposed decisions. Specification: `PLAN_round85_alloggiati_send_claim.md`. Source: audit finding `WBNB-R004` (pipeline-held; linked to this Round in the private tracker).
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Database reservation | in-progress — Claude Opus 5.5 | One reservation for manual and automatic sends (all-or-nothing for manual), «send started» mark, `uncertain` status, stale reset that never re-opens a started send. PGlite on the live claim function. |
+| 2 — Server | pending | Manual send reserves before credentials/Test/Send; `send_in_progress`; release on definite pre-Send failure; `uncertain` on timeout or stamp failure after Send; same for autofile. |
+| 3 — Host console | pending | «Invio già in corso»; «Esito da verificare» with «Risulta inviato» / «Non risulta: invia di nuovo»; guide IT/EN; admin support view. |
+| 4 — Tests and close | pending | Full suite, CI, production migration («ready»), schema drift, live smoke; finding closed after deployment verification. |
+
+### Previous round — Round 84 (open: Terms v2 and Daniele's test, 14 December 2026)
 
 **Round 84 — Referral program: «Invita un host, 2 mesi gratis a testa»**
 

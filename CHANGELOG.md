@@ -24,6 +24,7 @@ Newest entries at the top of each section.
 
 One line per pull request opened by the private audit pipeline (newest first; details stay in the private tracker). Written by the pipeline, not by hand.
 
+- **2026-12-15** · `WBNB-Y008` (medium reliability) — WBNB-Y008 (medium, reliability): AI requests now stay within their time limits after the first response headers too (error bodies, stalled answers, backup request, alert); started streams are never cut or repeated. Offline suite green in the repair run; full `regression` on the pull request.
 - **2026-12-15** · `WBNB-Y007` (medium correctness) — WBNB-Y007 (medium): guest chat now loads only shared and own-room check-in step captions, so large properties no longer drop them; covered by a new offline test. Offline suite green in the repair run; full `regression` on the pull request.
 - **2026-12-14** · `WBNB-CANARY-0001` (info test) — WBNB-CANARY-0001 (info): the audit canary file now records the current controlled pipeline run; canary test and offline suite pass. Offline suite green in the repair run; full `regression` on the pull request.
 

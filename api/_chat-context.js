@@ -41,12 +41,16 @@ export async function buildServerChatContext({ pgrestGET, callRPC, payload }) {
       const roomId = snapshot?.room_resolution === 'unique' && snapshot.room && snapshot.room.deleted_at == null
         && snapshot.room.id === snapshot.booking?.room_id ? snapshot.room.id : null;
       // Round 79: only converted steps, as the guest page shows.
-      const sr = await pgrestGET('property_entry_steps?property_id=eq.' + encodeURIComponent(propertyId) + '&media_status=eq.ready'
-        + '&select=room_id,position,media_type,caption_it,caption_en&order=position.asc&limit=100');
+      // Audit WBNB-Y007: scope to shared + this room in the query (as the
+      // guest media read does), so other rooms' rows cannot fill the limit.
+      const scope = roomId ? '&or=(room_id.is.null,room_id.eq.' + encodeURIComponent(roomId) + ')' : '&room_id=is.null';
+      const sr = await pgrestGET('property_entry_steps?property_id=eq.' + encodeURIComponent(propertyId) + '&media_status=eq.ready' + scope
+        + '&select=room_id,position,media_type,caption_it,caption_en&order=position.asc&limit=50');
       if (sr?.ok) {
         const all = await sr.json();
         if (Array.isArray(all)) {
-          const pick = all.filter(x => !x.room_id).concat(roomId ? all.filter(x => x.room_id === roomId) : []);
+          const byPos = (a, b) => a.position - b.position;
+          const pick = all.filter(x => !x.room_id).sort(byPos).concat(roomId ? all.filter(x => x.room_id === roomId).sort(byPos) : []);
           const steps = pick.map((x, i) => ({ step: i + 1, media: x.media_type === 'video' ? 'video' : 'photo',
             caption_it: x.caption_it || null, caption_en: x.caption_en || null })).filter(x => x.caption_it || x.caption_en);
           if (steps.length) property.checkin_steps = steps;

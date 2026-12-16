@@ -370,10 +370,11 @@ export default async function handler(req, res, deps = {}) {
       return res.status(out.status).json(out.body);
     }
     // Round 84 — «Referral» box: list (read) and reject with a reason (journalled before it runs).
-    if (action === 'referrals_list' || action === 'referrals_reject') {
+    // Round 88 — and «Riprova» on a failed / no-address referral e-mail (journalled before it runs).
+    if (action === 'referrals_list' || action === 'referrals_reject' || action === 'referrals_retry') {
       const body = req.body || {};
-      const write = action === 'referrals_reject';
-      const ev = { ...who, action, targetTable: 'referrals', targetId: /^[0-9a-f-]{36}$/i.test(String(body.id || '')) ? body.id : null };
+      const write = action !== 'referrals_list';
+      const ev = { ...who, action, targetTable: action === 'referrals_retry' ? 'referral_notifications' : 'referrals', targetId: /^[0-9a-f-]{36}$/i.test(String(body.id || '')) ? body.id : null };
       if (write) {
         const gate2 = await (deps.take || take)('admin_contacts', gate.user.id, { limit: 300 }, { fetch: deps.fetch });
         if (gate2 && gate2.ok === false) return res.status(429).json({ error: 'Troppe modifiche in poco tempo: riprova tra qualche minuto.' });
@@ -383,7 +384,7 @@ export default async function handler(req, res, deps = {}) {
       try { out = await handleReferralsAction(action, body, { actor: gate.user.email || gate.user.id, deps: referralsDeps(deps) }); }
       catch (e) { if (write) await audit.after({ ...ev, outcome: 'error' }); throw e; }
       const a = out.audit || {};
-      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(a.rows !== undefined ? { rows: a.rows } : {}), ...(a.voided !== undefined ? { voided: a.voided, applied_kept: a.applied_kept } : {}) } });
+      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(a.rows !== undefined ? { rows: a.rows } : {}), ...(a.voided !== undefined ? { voided: a.voided, applied_kept: a.applied_kept } : {}), ...(a.previous_status ? { previous_status: a.previous_status } : {}) } });
       return res.status(out.status).json(out.body);
     }
     if (action === 'users_overview') {

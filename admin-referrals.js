@@ -4,7 +4,9 @@
 // the qualifying automatic filing, and the 2 + 2 months (banked / applied /
 // void). «Rifiuta» needs a written reason (an in-page form, no native prompt)
 // and voids the banked months. Data: /api/admin-host-health actions
-// referrals_list / referrals_reject (server admin check + admin log).
+// referrals_list / referrals_reject / referrals_retry (server admin check + admin log).
+// Round 88: each qualified referral shows its two e-mails and «Retry» on a failed
+// or no-address one.
 // Every server value is set with textContent and marked data-i18n-skip.
 (function (root) {
   'use strict';
@@ -20,6 +22,10 @@
   const fmt = iso => iso ? new Date(iso).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
   const STATUS = { requested: ['Request received', '#EFF8FF', '#175CD3'], invited: ['Invite sent', '#FFFAEB', '#B54708'], registered: ['Account created', '#F2F4F7', '#475467'], qualified: ['Qualified ✓', '#ECFDF3', '#027A48'], rejected: ['Rejected', '#FEF3F2', '#B42318'] };
   const REWARD = { banked: 'months banked', applied: 'months applied', void: 'months voided' };
+  // Round 88 (WBNB-Y010): the two e-mails of a qualified referral.
+  const MAIL_KIND = { admin_alert: 'Alert to you', referrer_reward: 'E-mail to the referrer' };
+  const MAIL = { pending: ['Waiting to send', '#FFFAEB', '#B54708'], sending: ['Sending', '#FFFAEB', '#B54708'], sent: ['Sent ✓', '#ECFDF3', '#027A48'],
+    failed: ['Not sent', '#FEF3F2', '#B42318'], no_address: ['No address', '#FEF3F2', '#B42318'], cancelled: ['Cancelled', '#F2F4F7', '#475467'] };
   async function call(body, f) {
     const { data } = await adminClient().auth.getSession();
     const token = data && data.session && data.session.access_token;
@@ -46,7 +52,8 @@
     const totals = document.getElementById('referralsTotals');
     if (out.status !== 200) { body.append(el('div', { style: 'color:#b03939;' }, 'Referrals unavailable.')); return; }
     const list = out.body.referrals || [], t = out.body.totals || {};
-    if (totals) { totals.textContent = ''; const part = (label, n) => [el('span', null, label), document.createTextNode(': '), value(n || 0)]; totals.append(...part('Referrals', t.referrals), document.createTextNode(' · '), ...part('Qualified', t.qualified), document.createTextNode(' · '), ...part('Months banked', t.months_banked), document.createTextNode(' · '), ...part('Months applied', t.months_applied)); }
+    if (totals) { totals.textContent = ''; const part = (label, n) => [el('span', null, label), document.createTextNode(': '), value(n || 0)]; totals.append(...part('Referrals', t.referrals), document.createTextNode(' · '), ...part('Qualified', t.qualified), document.createTextNode(' · '), ...part('Months banked', t.months_banked), document.createTextNode(' · '), ...part('Months applied', t.months_applied));
+      if (t.emails_attention) { const warn = el('span', { 'data-referral-mail-attention': '', style: 'color:#B42318;font-weight:600;' }); warn.append(document.createTextNode(' · '), el('span', null, 'E-mails to check'), document.createTextNode(': '), value(t.emails_attention)); totals.append(warn); } }
     if (!list.length) { body.append(el('div', { style: 'color:var(--ink-soft);font-size:0.85rem;' }, 'No referrals yet.')); return; }
     for (const r of list) body.append(row(r, f));
   }
@@ -69,12 +76,38 @@
     detail.append(el('span', null, 'Referrer'), document.createTextNode(': '), reward(r.rewards && r.rewards.referrer), document.createTextNode(' · '), el('span', null, 'Invited host'), document.createTextNode(': '), reward(r.rewards && r.rewards.referred));
     if (r.status === 'rejected') detail.append(document.createTextNode(' · '), el('span', null, 'Reason'), document.createTextNode(': '), value(r.rejected_reason));
     box.append(detail);
+    if (Array.isArray(r.notifications) && r.notifications.length) box.append(mails(r, f));
     if (r.status !== 'rejected') {
       const btn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'data-referral-reject': r.id, style: 'min-height:36px;margin-top:6px;' }, 'Reject');
       btn.addEventListener('click', () => openReject(box, r, f));
       box.append(btn);
     }
     return box;
+  }
+  function mails(r, f) {
+    const wrap = el('div', { 'data-referral-mails': r.id, style: 'font-size:0.78rem;margin-top:4px;display:flex;flex-direction:column;gap:4px;' });
+    for (const n of r.notifications) {
+      const line = el('div', { 'data-referral-mail': n.kind, style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;' });
+      const st = MAIL[n.status] || [n.status, '#F2F4F7', '#475467'];
+      line.append(el('span', null, MAIL_KIND[n.kind] || n.kind),
+        el('span', { 'data-referral-mail-status': n.status, style: `display:inline-block;padding:1px 8px;border-radius:999px;font-weight:600;background:${st[1]};color:${st[2]};` }, st[0]));
+      if (n.status === 'sent' && n.sent_at) line.append(value(fmt(n.sent_at)));
+      if ((n.status === 'pending' || n.status === 'failed') && n.attempts > 0) { const tries = el('span', { style: 'color:var(--ink-soft);' }); tries.append(el('span', null, 'tries'), document.createTextNode(': '), value(n.attempts)); line.append(tries); }
+      if (n.status === 'failed' || n.status === 'no_address') {
+        const btn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'data-referral-mail-retry': n.id, style: 'min-height:32px;' }, 'Retry');
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const msg = document.getElementById('referralsMsg');
+          const out = await call({ action: 'referrals_retry', id: n.id }, f).catch(() => ({ status: 0, body: {} }));
+          if (out.status === 200) { if (msg) { msg.style.color = '#1d7a46'; msg.textContent = 'The e-mail will be sent again within ten minutes.'; } await load(f); return; }
+          btn.disabled = false;
+          if (msg) { msg.style.color = '#b03939'; msg.textContent = (out.body && out.body.error) || 'Retry failed: nothing was changed.'; }
+        });
+        line.append(btn);
+      }
+      wrap.append(line);
+    }
+    return wrap;
   }
   function openReject(box, r, f) {
     if (box.querySelector('[data-referral-reject-form]')) return;

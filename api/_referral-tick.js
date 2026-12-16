@@ -4,11 +4,17 @@
 //
 // 1. public.referral_qualify(): a referral qualifies on the referred host's first
 //    real, live check-in filed by automatic filing with its Police receipt (the
-//    database checks filing_method AND the immutable autofile log row). It returns
-//    only the referrals that qualified in THIS run, so each e-mail goes once.
-// 2. For each: an alert to Daniele («Referral qualificato: …») and an e-mail to
-//    the referrer («Hai guadagnato 2 mesi gratuiti»), in the host's language. No
-//    guest data, no address in logs.
+//    database checks filing_method AND the immutable autofile log row). Round 88
+//    (audit WBNB-Y010): in the same transaction it queues the two e-mails in
+//    public.referral_notifications, so a mail hiccup or a stop half-way no longer
+//    loses them.
+// 2. Every tick sends the e-mails that are due (claimed atomically: two ticks
+//    never take the same one): an alert to Daniele («Referral qualificato: …») and
+//    an e-mail to the referrer («Hai guadagnato 2 mesi gratuiti»), in the host's
+//    language. A failure is retried after 10 min, 30 min, 2 h, 6 h, 24 h, then
+//    shown as «failed» in Ops → Referral («Riprova»). No address → «no_address»
+//    at once. One mail-service idempotency key per notification, so a retry after
+//    a lost reply is not delivered twice. No guest data, no address in logs.
 // 3. public.referral_apply_rewards(): before the launch every reward stays
 //    banked («mesi gratuiti accumulati»); after it the months are added to the
 //    trial or paid period.
@@ -34,12 +40,22 @@ export function referrerEmail(lang, { friend, launched, consoleUrl }) {
   return { subject, html };
 }
 
+// An error CODE for the notification row (never the address or the provider's text).
+export function mailErrorCode(out) {
+  const m = /resend http (\d{3})/.exec(String(out && out.error || ''));
+  if (m) return 'resend_http_' + m[1];
+  if (out && /no resend key/.test(String(out.error))) return 'no_mail_key';
+  return 'send_error';
+}
+
 export async function runReferralTick(deps = {}) {
   const f = deps.fetchImpl || fetch, key = deps.serviceKey || process.env.SUPABASE_SERVICE_ROLE_KEY;
   const send = deps.send || sendHostEmail, ownerEmail = deps.ownerEmail || hostAccountEmail;
   const alertTo = deps.alertEmail || process.env.ADMIN_ALERT_EMAIL || DEFAULT_ALERT_EMAIL;
   const base = deps.appBaseUrl || APP_BASE_URL || 'https://app.welcomebnb.it';
-  const counts = { qualified: 0, alerts_sent: 0, referrer_mails_sent: 0, mail_failed: 0, applied: 0, prelaunch: null };
+  const counts = { qualified: 0, alerts_sent: 0, referrer_mails_sent: 0, mail_failed: 0, no_address: 0, applied: 0, prelaunch: null };
+  // Due times use the database clock (rows are stamped by it); tests may set one.
+  const clock = deps.now ? { p_now: new Date(deps.now()).toISOString() } : {};
   if (!key) return { ...counts, error: 'no_service_key' };
   const headers = { ...supabaseAuthHeaders(key), 'Content-Type': 'application/json', Accept: 'application/json' };
   const rpc = async (fn, args) => { const r = await f(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) }); if (!r.ok) throw new Error(fn + ' ' + r.status); return r.json(); };
@@ -55,21 +71,35 @@ export async function runReferralTick(deps = {}) {
     catch (e) { counts.apply_error = e.message; }
     const launched = !!(applied && applied.prelaunch === false);
     counts.prelaunch = applied ? !!applied.prelaunch : null; counts.applied = applied ? applied.applied || 0 : 0;
-    for (const q of Array.isArray(newly) ? newly : []) {
-      counts.qualified++;
-      const refRow = (await get(`referrals?id=eq.${encodeURIComponent(q.referral_id)}&select=contact_id`))[0];
-      const contact = refRow && refRow.contact_id ? (await get(`host_contacts?id=eq.${encodeURIComponent(refRow.contact_id)}&select=full_name,email`))[0] : null;
-      const byLabel = await label(q.referrer_user_id);
-      const friendLabel = (contact && (contact.full_name || contact.email)) || await label(q.referred_user_id);
-      const alert = await send(alertTo, `Referral qualificato: ${byLabel} +2 mesi, ${friendLabel} +2 mesi`,
-        `<p>Referral qualificato (primo invio automatico ad Alloggiati con ricevuta).</p><p>Segnalatore: <strong>${esc(byLabel)}</strong> +2 mesi<br>Invitato: <strong>${esc(friendLabel)}</strong> +2 mesi</p>`
-        + `<p>${launched ? 'Mesi applicati all’abbonamento.' : 'Mesi accumulati: verranno aggiunti al lancio.'}</p><p><a href="${esc(base)}/admin.html?tab=ops">Apri Ops → Referral</a></p>`).catch(() => ({ ok: false }));
-      if (alert && alert.ok) counts.alerts_sent++; else counts.mail_failed++;
-      const to = await ownerEmail(q.referrer_user_id).catch(() => null);
-      const lang = ((await get(`properties?owner_id=eq.${encodeURIComponent(q.referrer_user_id)}&deleted_at=is.null&select=host_language&order=created_at.asc&limit=1`))[0] || {}).host_language === 'en' ? 'en' : 'it';
-      const m = referrerEmail(lang, { friend: q.first_name || (lang === 'en' ? 'A host' : 'Un host'), launched, consoleUrl: `${base}/host-console.html?open=referral` });
-      const out = to ? await send(to, m.subject, m.html).catch(() => ({ ok: false })) : { ok: false };
-      if (out && out.ok) counts.referrer_mails_sent++; else counts.mail_failed++;
+    counts.qualified = Array.isArray(newly) ? newly.length : 0;
+    // Round 88: send what is due — this run's new e-mails and earlier retries.
+    const due = await rpc('referral_notifications_claim', { p_limit: 20, ...clock });
+    for (const n of Array.isArray(due) ? due : []) {
+      const finish = (outcome, error = null) => rpc('referral_notification_finish', { p_id: n.id, p_outcome: outcome, p_error: error, ...clock }).catch(() => null);
+      try {
+        const ref = (await get(`referrals?id=eq.${encodeURIComponent(n.referral_id)}&select=referrer_user_id,referred_user_id,first_name,contact_id`))[0];
+        if (!ref) { counts.mail_failed++; await finish('failed', 'referral_missing'); continue; }
+        const opts = { idempotencyKey: `wbnb-referral-notification-${n.id}` };
+        let out;
+        if (n.kind === 'admin_alert') {
+          const contact = ref.contact_id ? (await get(`host_contacts?id=eq.${encodeURIComponent(ref.contact_id)}&select=full_name,email`))[0] : null;
+          const byLabel = await label(ref.referrer_user_id);
+          const friendLabel = (contact && (contact.full_name || contact.email)) || await label(ref.referred_user_id);
+          out = await send(alertTo, `Referral qualificato: ${byLabel} +2 mesi, ${friendLabel} +2 mesi`,
+            `<p>Referral qualificato (primo invio automatico ad Alloggiati con ricevuta).</p><p>Segnalatore: <strong>${esc(byLabel)}</strong> +2 mesi<br>Invitato: <strong>${esc(friendLabel)}</strong> +2 mesi</p>`
+            + `<p>${launched ? 'Mesi applicati all’abbonamento.' : 'Mesi accumulati: verranno aggiunti al lancio.'}</p><p><a href="${esc(base)}/admin.html?tab=ops">Apri Ops → Referral</a></p>`, opts).catch(() => ({ ok: false }));
+          if (out && out.ok) counts.alerts_sent++;
+        } else {
+          const to = await ownerEmail(ref.referrer_user_id).catch(() => null);
+          if (!to) { counts.no_address++; await finish('no_address'); continue; }
+          const lang = ((await get(`properties?owner_id=eq.${encodeURIComponent(ref.referrer_user_id)}&deleted_at=is.null&select=host_language&order=created_at.asc&limit=1`))[0] || {}).host_language === 'en' ? 'en' : 'it';
+          const m = referrerEmail(lang, { friend: ref.first_name || (lang === 'en' ? 'A host' : 'Un host'), launched, consoleUrl: `${base}/host-console.html?open=referral` });
+          out = await send(to, m.subject, m.html, opts).catch(() => ({ ok: false }));
+          if (out && out.ok) counts.referrer_mails_sent++;
+        }
+        if (out && out.ok) await finish('sent');
+        else { counts.mail_failed++; await finish('failed', mailErrorCode(out)); }
+      } catch (_) { counts.mail_failed++; await finish('failed', 'send_error'); }
     }
   } catch (e) { counts.error = e.message; }
   console.log('[referral-tick]', JSON.stringify(counts)); // counts only, never a name or an address

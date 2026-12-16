@@ -304,4 +304,8 @@ window.ADMIN_I18N_DICT = [
   ['referral months, added at launch', 'mesi referral, aggiunti al lancio'], ['Reject', 'Rifiuta'], ['Reason for rejecting', 'Motivo del rifiuto'], ['Reason (required)', 'Motivo (obbligatorio)'], ['Confirm rejection', 'Conferma rifiuto'],
   ['Months not yet applied will be voided for both hosts.', 'I mesi non ancora applicati verranno annullati per entrambi gli host.'], ['This referral will no longer be able to qualify.', 'Questa segnalazione non potrà più qualificarsi.'],
   ['Write the reason for rejecting.', 'Scrivi il motivo del rifiuto.'], ['Referral rejected.', 'Segnalazione rifiutata.'], ['Rejection failed: nothing was changed.', 'Rifiuto non riuscito: nessuna modifica fatta.'],
+  // 16 Dec 2026 — Round 88 (WBNB-Y010): referral e-mails retried until they arrive.
+  ['Alert to you', 'Avviso a te'], ['E-mail to the referrer', 'E-mail al segnalatore'], ['Waiting to send', 'In attesa di invio'], ['Sending', 'In invio'], ['Sent ✓', 'Inviata ✓'],
+  ['Not sent', 'Non inviata'], ['No address', 'Senza indirizzo'], ['Cancelled', 'Annullata'], ['tries', 'tentativi'], ['E-mails to check', 'E-mail da controllare'],
+  ['The e-mail will be sent again within ten minutes.', 'L’e-mail verrà inviata di nuovo entro dieci minuti.'], ['Retry failed: nothing was changed.', 'Riprova non riuscita: nessuna modifica fatta.'],
 ];

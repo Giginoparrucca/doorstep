@@ -2,12 +2,14 @@
 // migration reads (auth.users, properties, checkins, alloggiati_filing_log,
 // pilot_invites, admin_users), then the REAL Round 67 (admin log), Round 72
 // (billing_events), Round 77 (host contacts) migrations and the Round 84
-// migration. Not a test itself (no .test. in the name). Fictional data only.
+// migration, then Round 88. Not a test itself (no .test. in the name). Fictional data only.
 import fs from 'node:fs';
 export const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 export const MIG = 'supabase/migrations/20261210120000_round84_referrals.sql';
+// Round 88 (WBNB-Y010): referral e-mails queued and retried — applied after Round 84, as in production.
+export const MIG88 = 'supabase/migrations/20261216130000_round88_referral_notifications.sql';
 export async function loadPGlite() { try { return (await import('@electric-sql/pglite')).PGlite; } catch { return null; } }
-export async function referralDb(PGlite, { round84 = true } = {}) {
+export async function referralDb(PGlite, { round84 = true, round88 = true } = {}) {
   const db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
@@ -35,5 +37,6 @@ export async function referralDb(PGlite, { round84 = true } = {}) {
   await db.exec(read('supabase/migrations/20261124090000_round77_host_contacts.sql'));
   await db.exec(read('supabase/migrations/20261125090000_host_contacts_source_ads.sql'));
   if (round84) await db.exec(read(MIG));
+  if (round84 && round88) await db.exec(read(MIG88));
   return db;
 }

@@ -2009,12 +2009,24 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 87 | Guests with non-Latin names no longer mistaken for duplicates (audit WBNB-Y011) | `PLAN_round87_non_latin_guest_names.md` | pending — confirmed by Daniele 16 Dec 2026 |
 | 88 | Referral reward e-mails retried until they arrive (audit WBNB-Y010) | `PLAN_round88_referral_email_retry.md` | pending — confirmed by Daniele 16 Dec 2026 |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 87 — Guests with non-Latin names are no longer mistaken for duplicates (audit WBNB-Y011)**
+
+Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), with the proposed answers (skip the name check when a name cannot be compared; documents keep every script; accents/case ignored, fixed special-letter map, no transliteration). Specification: `PLAN_round87_non_latin_guest_names.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Rule and test list | in-progress — Claude | Shared case list `scripts/fixtures/round87-guest-keys.json`. |
+| 2 — Database | in-progress — Claude | Migration `20261216120000_round87_guest_keys_any_script.sql`; PGlite with the real Round 82 migration. |
+| 3 — Page and server | in-progress — Claude | `index.html` `_guestKeyPart` = database rule. |
+| 4 — Close | pending | Full suite, CI, production clash check, migration after Daniele's «ready», drift, deploy, live checks. |
+
+### Previous round — Round 86 (closed, 16 December 2026)
 
 **Round 86 — Patch a test-only page-reading component (audit WBNB-U002)**
 
@@ -2022,8 +2034,8 @@ Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), wit
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Lockfile and guard | implemented on `round86` (`33c6f25`) — Claude | `css-what` 8.0.0 → 8.1.0 in `package-lock.json` only (`package.json` unchanged; checksum identical to Dependabot PR #377); `npm audit`: 0 vulnerabilities. New `round86-test-tools-guard` (106 live files: no import of linkedom/css-select/css-what/jsdom/Playwright/PGlite/ffmpeg-static; dev-only; not bundled). Local `npm run test:all` **PASS 209 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
-| 2 — Close | in-progress — Claude | PR, CI, merge, deployment healthy, live smoke; Dependabot #377 superseded. |
+| 1 — Lockfile and guard | shipped — PR #391 — Claude | `css-what` 8.0.0 → 8.1.0 in `package-lock.json` only (`package.json` unchanged; checksum identical to Dependabot PR #377); `npm audit`: 0 vulnerabilities. New `round86-test-tools-guard` (106 live files: no import of linkedom/css-select/css-what/jsdom/Playwright/PGlite/ffmpeg-static; dev-only; not bundled). Local `npm run test:all` **PASS 209 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 2 — Close | shipped — PR #391 (`b7c4219`) — Claude | CI `regression` **PASS 210 / FAIL 0 / SKIP 0**; merged as `b7c4219`; Vercel production deployment READY; site 200 and converter health n8.1.4; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. No served file changed (lockfile + test only). Dependabot PR #377 makes the same bump; Dependabot closes it once the version is current. |
 
 ### Previous round — Round 85 (closed, 16 December 2026)
 

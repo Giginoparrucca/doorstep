@@ -374,6 +374,18 @@ body.has-test-banner .page { top: var(--test-banner-h, 36px); }
   font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--ink-soft); font-weight: 500;
 }
+.entry-code-hero {
+  margin: 0 16px 14px; padding: 14px 16px; border-radius: 14px;
+  background: rgba(45,155,99,0.10); border: 1.5px solid rgba(45,155,99,0.45);
+}
+.entry-code-title { font-weight: 700; font-size: 0.95rem; color: var(--ink); margin-bottom: 8px; }
+.entry-code-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0; }
+.entry-code-label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft, #5b5b5b); }
+.entry-code-value {
+  font-family: 'Courier New', monospace; font-size: 1.8rem; font-weight: 700;
+  letter-spacing: 0.12em; color: var(--ink); user-select: all; overflow-wrap: anywhere;
+}
+.entry-code-note { font-size: 0.82rem; color: var(--ink); margin-top: 6px; }
 .home-card-lockbox-code {
   font-family: 'Courier New', monospace;
   font-size: 1.15rem; font-weight: 600; letter-spacing: 0.14em;
@@ -1009,6 +1021,10 @@ function icon(name, cls) {
     <div class="checkin-cta-sub" id="checkinCtaSub"></div>
     <button type="button" class="checkin-cta-btn" id="checkinCtaBtn" onclick="openCheckinFromPrompt()"></button>
   </div>
+
+  <!-- 16 Dec 2026 — the entry code, large, at the top of Home once the server
+       releases it (guests missed the small chip beside the check-in hours). -->
+  <div class="entry-code-hero" id="entryCodeHero" role="status" style="display:none"></div>
 
   <!-- ════════════════════════════════════════════════════════
        Host welcome message — sits ABOVE the sections so the
@@ -4024,23 +4040,79 @@ function _duplicateGuestText(match) {
 
 // 9 Dec 2026 — the confirmation screen says where the access code is (or when it
 // will be available), from the same server answer as the Home card. Text only.
+// 16 Dec 2026 — the codes this guest may use, only once the server released
+// entry (same sources and visibility rules as the Home chip and room card).
+function _guestEntryCodes() {
+  const r = _entryLastResponse;
+  if (!r || r.data?.entry_release?.allow_entry !== true || typeof _resolveLockboxCodes !== 'function') return [];
+  const it = lang === 'it';
+  const { fixed, rotating } = _resolveLockboxCodes(propertyData);
+  const door = r.data.room && typeof r.data.room.door_code === 'string' && !_isLockboxPlaceholder(r.data.room.door_code) ? r.data.room.door_code.trim() : '';
+  const out = [];
+  if (fixed) out.push({ label: it ? 'Ingresso' : 'Entrance', code: fixed });
+  if (rotating) out.push({ label: it ? 'Codice ospite' : 'Guest code', code: rotating });
+  if (door) out.push({ label: it ? 'Porta della camera' : 'Room door', code: door });
+  if (out.length === 1) out[0].label = '';
+  return out;
+}
+function _entryCodeTitle(n) {
+  const it = lang === 'it';
+  return it ? (n > 1 ? '🔓 I tuoi codici d’ingresso' : '🔓 Il tuo codice d’ingresso') : (n > 1 ? '🔓 Your entry codes' : '🔓 Your entry code');
+}
+function _appendEntryCodes(box, codes) {
+  for (const c of codes) {
+    const row = document.createElement('div'); row.className = 'entry-code-row';
+    if (c.label) { const l = document.createElement('span'); l.className = 'entry-code-label'; l.textContent = c.label; row.append(l); }
+    const v = document.createElement('span'); v.className = 'entry-code-value'; v.textContent = c.code; row.append(v);
+    box.append(row);
+  }
+}
+// The same codes, large, at the top of Home (above the host's message).
+function renderEntryCodeHero() {
+  const box = document.getElementById('entryCodeHero');
+  if (!box) return;
+  const codes = _guestEntryCodes();
+  box.textContent = '';
+  if (!codes.length) { box.style.display = 'none'; return; }
+  const it = lang === 'it';
+  const t = document.createElement('div'); t.className = 'entry-code-title'; t.textContent = _entryCodeTitle(codes.length); box.append(t);
+  _appendEntryCodes(box, codes);
+  const n = document.createElement('div'); n.className = 'entry-code-note'; n.textContent = it ? 'Puoi usarlo da subito.' : 'You can use it right away.'; box.append(n);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary'; b.style.marginTop = '10px';
+  b.textContent = it ? 'Istruzioni per entrare' : 'How to get in';
+  b.addEventListener('click', () => document.getElementById('checkinCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  box.append(b);
+  box.style.display = '';
+}
+
 function renderSuccessEntry() {
   const box = document.getElementById('successEntry');
   const success = document.getElementById('checkinSuccess');
   if (!box) return;
-  if (!success || !success.classList.contains('show')) { box.style.display = 'none'; return; }
+  // Hidden means empty: it may hold a code, which must not outlive a denial.
+  if (!success || !success.classList.contains('show')) { box.textContent = ''; box.style.display = 'none'; return; }
   const er = _entryLastResponse?.data?.entry_release || null;
   const it = lang === 'it';
   box.textContent = '';
   const line = (text, strong) => { const d = document.createElement('div'); d.textContent = text; if (strong) d.style.fontWeight = '700'; box.append(d); };
   const button = label => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-primary'; b.style.marginTop = '10px'; b.textContent = label;
-    b.addEventListener('click', () => { goTo('home'); setTimeout(() => document.getElementById('checkinCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }); box.append(b); };
+    b.addEventListener('click', () => { goTo('welcome'); setTimeout(() => document.getElementById('checkinCard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }); box.append(b); };
   let tone = null;
   if (er && er.allow_entry === true) {
     tone = 'ok';
-    line(it ? '🔓 Il tuo codice di accesso è pronto.' : '🔓 Your access code is ready.', true);
-    line(it ? 'Lo trovi nella Home, insieme alle istruzioni per entrare. Non viene inviato per email: apri questo link quando arrivi.' : 'You will find it on the Home page with the entry instructions. It is not sent by email: open this link when you arrive.');
-    button(it ? 'Vedi codice e istruzioni' : 'See code and instructions');
+    // 16 Dec 2026: the code itself, large — not only a pointer to Home. The
+    // button goes to 'welcome' (the Home page; 'home' does not exist and threw).
+    const codes = _guestEntryCodes();
+    if (codes.length) {
+      line(_entryCodeTitle(codes.length), true);
+      _appendEntryCodes(box, codes);
+      line(it ? 'Puoi usarlo da subito. Non viene inviato per email: lo ritrovi sempre in cima alla Home di questo link.' : 'You can use it right away. It is not sent by email: you will always find it at the top of the Home page of this link.');
+      button(it ? 'Istruzioni per entrare' : 'How to get in');
+    } else {
+      line(it ? '🔓 Il tuo accesso è pronto.' : '🔓 Your access is ready.', true);
+      line(it ? 'Le istruzioni per entrare sono nella Home. Non vengono inviate per email: apri questo link quando arrivi.' : 'The entry instructions are on the Home page. They are not sent by email: open this link when you arrive.');
+      button(it ? 'Vedi istruzioni' : 'See instructions');
+    }
   } else if (er && er.state === 'scheduled' && er.release_at) {
     tone = 'wait';
     const when = new Date(er.release_at).toLocaleString(it ? 'it-IT' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
@@ -4052,7 +4124,7 @@ function renderSuccessEntry() {
     line(it ? `🔒 Il codice di accesso sarà disponibile quando tutti gli ospiti avranno fatto il check-in (${er.submitted} di ${er.expected}).`
       : `🔒 Your access code will be available once every guest has checked in (${er.submitted} of ${er.expected}).`, true);
   }
-  if (!tone) { box.style.display = 'none'; return; }
+  if (!tone) { box.textContent = ''; box.style.display = 'none'; return; }
   box.style.display = '';
   box.style.background = tone === 'ok' ? 'rgba(45,155,99,0.10)' : 'rgba(232,184,75,0.14)';
   box.style.border = '1px solid ' + (tone === 'ok' ? 'rgba(45,155,99,0.35)' : 'rgba(232,184,75,0.45)');
@@ -4122,7 +4194,7 @@ function clearGuestEntryView() {
   if (propertyData) {
     for (const key of ['keybox_code','access_method','wifi_name','wifi_password','checkin_instructions','checkin_instructions_it','checkin_instructions_en']) delete propertyData[key];
   }
-  for (const id of ['lockboxCodesWrap','roomDoorCode','checkinInstructionsText','entryStepsList','entryStepsLocked']) {
+  for (const id of ['lockboxCodesWrap','roomDoorCode','checkinInstructionsText','entryStepsList','entryStepsLocked','entryCodeHero','successEntry']) {
     const node = document.getElementById(id);
     if (node) { node.textContent = ''; node.style.display = 'none'; }
   }
@@ -6543,6 +6615,8 @@ function refreshLockboxDisplay() {
     </div>`);
   wrap.innerHTML = rows.join('');
   wrap.style.display = rows.length ? 'flex' : 'none';
+  // 16 Dec 2026: the same codes, large, at the top of Home.
+  if (typeof renderEntryCodeHero === 'function') renderEntryCodeHero();
 }
 
 // Round 19.5 — show test-mode banner if we're in preview mode.

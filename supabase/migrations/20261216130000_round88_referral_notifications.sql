@@ -121,16 +121,19 @@ begin
   -- A row abandoned mid-send after its last try is closed, never tried a 7th time.
   update public.referral_notifications x set status = 'failed', claimed_until = null, last_error = coalesce(x.last_error, 'abandoned')
    where x.status = 'sending' and x.claimed_until < p_now and x.attempts >= 6;
+  -- The rows an UPDATE returns have no guaranteed order: sort them explicitly.
   return query
-  update public.referral_notifications n
-     set status = 'sending', claimed_until = p_now + interval '5 minutes', attempts = n.attempts + 1
-   where n.id in (select x.id from public.referral_notifications x
-                   where ((x.status = 'pending' and x.next_attempt_at <= p_now)
-                      or (x.status = 'sending' and x.claimed_until < p_now)) and x.attempts < 6
-                   order by x.next_attempt_at, x.kind, x.id
-                   limit greatest(1, least(coalesce(p_limit, 20), 100))
-                   for update skip locked)
-  returning n.id, n.referral_id, n.kind, n.attempts;
+  with c as (
+    update public.referral_notifications n
+       set status = 'sending', claimed_until = p_now + interval '5 minutes', attempts = n.attempts + 1
+     where n.id in (select x.id from public.referral_notifications x
+                     where ((x.status = 'pending' and x.next_attempt_at <= p_now)
+                        or (x.status = 'sending' and x.claimed_until < p_now)) and x.attempts < 6
+                     order by x.next_attempt_at, x.kind, x.id
+                     limit greatest(1, least(coalesce(p_limit, 20), 100))
+                     for update skip locked)
+    returning n.id, n.referral_id, n.kind, n.attempts)
+  select c.id, c.referral_id, c.kind, c.attempts from c order by c.kind, c.id;
 end $$;
 
 create or replace function public.referral_notification_finish(p_id uuid, p_outcome text, p_error text default null, p_now timestamptz default now())

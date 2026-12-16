@@ -58,6 +58,22 @@ One line per pull request opened by the private audit pipeline (newest first; de
   - Live test: an unsigned report was accepted and signed in Actions; re-sending the identical file counted as a duplicate (nothing re-recorded); a file carrying its own `signature` was refused, with only its hash and the reason logged.
 - **Next:** ChatGPT's first real weekly report. If its connector commits as a bot account, the rejection log names it, and it gets added to `AUDIT_PUBLISHER_LOGINS`.
 
+### Fix — the entry code is shown large, right after check-in and at the top of Home (Claude, 16 December 2026)
+
+**Reported again by Ezio Fogliata (7contrade) via Daniele:** a guest completed online check-in and «non ha ricevuto la conferma con lo sblocco del codice di accesso»; the host sent the code himself.
+
+- **Investigation (production, read-only):** the only arrival that day was booking `CON-FFH3XX` (1 guest), checked in at 07:39 Rome. The real release logic, run on that booking's data, says released (`checkin_complete`, 1 of 1). Analytics: confirmation screen for ~40 s without pressing its button; reopened at 07:58 and 08:00, about 5 minutes on Home; never asked for anything else. The Home page (opened read-only with guest analytics blocked; no event added) did show the code, but only as a small «CODICE» chip beside «Orario check-in 13:00 — 20:00», at the bottom of the first screen on a phone, easy to miss or to read as valid only from 13:00.
+- **Bug found:** the confirmation button «Vedi codice e istruzioni» (9 Dec fix) called `goTo('home')`; the Home page is `welcome`, so it threw and did nothing. Its test had replaced the navigation with a stub.
+- **Fix (`index.html`, guest page only):**
+  - Confirmation screen: shows the released code(s) themselves, large, with «Puoi usarlo da subito» and «not sent by email: always at the top of Home»; the button («Istruzioni per entrare») opens Home.
+  - Home: new «Il tuo codice d'ingresso» card at the top, above the host message, visible on the first screen; the small chip stays.
+  - Several codes are labelled (Ingresso / Codice ospite / Porta della camera).
+  - Same sources and visibility rules as before: only when the server releases entry; the host's «show to guest» switches and placeholders respected; codes written as text, never as markup.
+  - Both boxes are emptied whenever hidden or when access is withdrawn (an early version left the hidden confirmation text in the page — caught by the denial test).
+- No server, release-rule or host-console change. ROPA citations moved.
+- **Also told to Daniele for Ezio:** the guest-facing arrival text names rooms «BATTAGLIA o BELLATRASE» while this guest was in «Capitignano».
+- **Tests:** `guest-success-entry-browser` rewritten (codes shown, labels, hidden/placeholder/markup, never before release, button opens Home, and a new static check that every `goTo()` target page exists); `guest-entry-refresh-browser` extended (whole page: card at the top on the first screen, labels, language switch, real navigation from the confirmation, card gone on denial).
+
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 
 **Reported by Ezio Fogliata (7contrade) via Daniele:** a guest completed online check-in but «non ha ricevuto la conferma con lo sblocco del codice di accesso»; the host sent the code himself.

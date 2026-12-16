@@ -54,6 +54,24 @@ try {
   assert.match(await page.locator('#roomDoorCode').textContent(),/ROOM-FICTIONAL/);
   assert.match(await page.locator('#wifiPass').textContent(),/WIFI-FICTIONAL/);
   assert.match(await page.locator('#checkinInstructionsText').textContent(),/FICTIONAL/);
+  // 16 Dec 2026: the released codes, large, at the top of Home (above the host's
+  // message), visible on the first screen; labelled when there are several.
+  const hero=await page.evaluate(()=>{const h=document.getElementById('entryCodeHero'),m=document.getElementById('hostMessageCard');
+    return{shown:h.style.display!=='none',codes:[...h.querySelectorAll('.entry-code-value')].map(x=>x.textContent),labels:[...h.querySelectorAll('.entry-code-label')].map(x=>x.textContent),
+      above:!!(h.compareDocumentPosition(m)&Node.DOCUMENT_POSITION_FOLLOWING),firstScreen:h.querySelector('.entry-code-value').getBoundingClientRect().bottom<=innerHeight,text:h.textContent};});
+  assert.ok(hero.shown);assert.deepEqual(hero.codes,['FIXED-FICTIONAL','ROTATING-FICTIONAL','ROOM-FICTIONAL']);
+  assert.deepEqual(hero.labels,language==='it'?['Ingresso','Codice ospite','Porta della camera']:['Entrance','Guest code','Room door']);
+  assert.ok(hero.above,'above the host message');assert.ok(hero.firstScreen,'first screen without scrolling');
+  assert.match(hero.text,language==='it'?/Puoi usarlo da subito/:/You can use it right away/);
+  await page.evaluate(l=>setLang(l==='it'?'en':'it'),language);
+  assert.match(await page.locator('#entryCodeHero').textContent(),language==='it'?/You can use it right away/:/Puoi usarlo da subito/,'follows the language');
+  await page.evaluate(l=>setLang(l),language);
+  // The confirmation screen's button opens Home with the real navigation.
+  await page.evaluate(()=>{goTo('checkin');document.getElementById('checkinSuccess').classList.add('show');renderSuccessEntry();});
+  assert.deepEqual(await page.locator('#successEntry .entry-code-value').allTextContents(),['FIXED-FICTIONAL','ROTATING-FICTIONAL','ROOM-FICTIONAL']);
+  await page.locator('#successEntry button').click();
+  await page.waitForFunction(()=>document.getElementById('page-welcome').classList.contains('active'));
+  await page.evaluate(()=>{document.getElementById('checkinSuccess').classList.remove('show');renderSuccessEntry();});
   if(process.env.ENTRY_QA_DIR){fs.mkdirSync(process.env.ENTRY_QA_DIR,{recursive:true});await page.locator('#checkinCard').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.ENTRY_QA_DIR+`/entry-${language}-${width}.png`});}
   // Round 78 Phase 5 (D4 = A): focus asks the server again; the shown view stays
   // until the reply, and a denial in that reply clears it.
@@ -64,6 +82,7 @@ try {
   finish();
   await page.waitForFunction(()=>_entryLastResponse?.data.entry_release.state==='locked');
   assert.equal(await page.locator('#lockboxCodesWrap').textContent(),'');assert.ok(!(await page.content()).includes('ROOM-FICTIONAL'),'the denial clears');
+  assert.equal(await page.locator('#entryCodeHero').isVisible(),false,'the big code card goes too');
   // DST repeated-hour instant is rendered in Rome, even on a Singapore device.
   reply=denied('scheduled',{release_at:'2026-10-25T01:30:00Z',release_timezone:'Europe/Rome'});
   await page.evaluate(()=>_entryRefresh.refresh());

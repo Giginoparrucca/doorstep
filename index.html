@@ -4018,11 +4018,19 @@ function checkinPrev() {
   }
 }
 
-// Round 82 — duplicate guests. Same normalisation as public.checkin_name_key /
-// public.checkin_document_key (lowercase, accents removed, letters and digits only).
-function _guestKeyPart(v) { return String(v || '').toLowerCase().replace(/[àáâãäå]/g, 'a').replace(/[èéêë]/g, 'e').replace(/[ìíîï]/g, 'i').replace(/[òóôõö]/g, 'o').replace(/[ùúûü]/g, 'u').replace(/[ýÿ]/g, 'y').replace(/ñ/g, 'n').replace(/ç/g, 'c').replace(/[^a-z0-9]/g, ''); }
+// Round 82/87 — duplicate guests. Same rule as public.guest_key_text (Round 87,
+// audit WBNB-Y011; shared case list scripts/fixtures/round87-guest-keys.json):
+// lowercase → NFKD → accents removed → fixed special-letter map → letters of any
+// script and 0–9 kept. A name that becomes empty (only symbols) gets no name check.
+const _GUEST_KEY_MAP = { 'ς': 'σ', 'ł': 'l', 'đ': 'd', 'ø': 'o', 'ı': 'i', 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'þ': 'th' };
+function _guestKeyPart(v) {
+  return String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ςłđøıßæœþ]/g, c => _GUEST_KEY_MAP[c])
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[^\p{Alphabetic}0-9]/gu, '');
+}
 function _findDuplicateGuest(record, others) {
-  const nameKey = g => (g && g.surname && g.name && g.date_of_birth) ? _guestKeyPart(g.surname) + '|' + _guestKeyPart(g.name) + '|' + g.date_of_birth : null;
+  const nameKey = g => { if (!g || !g.date_of_birth) return null; const a = _guestKeyPart(g.surname), b = _guestKeyPart(g.name); return a && b ? a + '|' + b + '|' + g.date_of_birth : null; };
   const docKey = g => { const k = _guestKeyPart(g && g.document_number); return k || null; };
   const n = nameKey(record), d = docKey(record);
   for (const o of others || []) {

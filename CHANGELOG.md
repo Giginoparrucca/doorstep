@@ -2017,14 +2017,16 @@ Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate r
 
 **Round 87 — Guests with non-Latin names are no longer mistaken for duplicates (audit WBNB-Y011)**
 
+Note: decision 1 mentioned a host «possible duplicate» list; it does not exist (Round 82 did not build it). The decision still applies: such a guest simply gets no name check.
+
 Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), with the proposed answers (skip the name check when a name cannot be compared; documents keep every script; accents/case ignored, fixed special-letter map, no transliteration). Specification: `PLAN_round87_non_latin_guest_names.md`.
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Rule and test list | in-progress — Claude | Shared case list `scripts/fixtures/round87-guest-keys.json`. |
-| 2 — Database | in-progress — Claude | Migration `20261216120000_round87_guest_keys_any_script.sql`; PGlite with the real Round 82 migration. |
-| 3 — Page and server | in-progress — Claude | `index.html` `_guestKeyPart` = database rule. |
-| 4 — Close | pending | Full suite, CI, production clash check, migration after Daniele's «ready», drift, deploy, live checks. |
+| 1 — Rule and test list | implemented on `round87` — Claude | Shared case list `scripts/fixtures/round87-guest-keys.json`: 48 inputs (Latin, accents, ł/ß/æ/œ/þ, Turkish İ/ı, Cyrillic, Greek incl. final sigma, Chinese, Korean, Thai, Devanagari, Arabic, Hebrew, full-width, ligatures, Arabic/Persian digits, symbols-only) + 5 pairs that must never match (Анна/Anna, СА/CA…). Same 45-case probe run read-only in production, PGlite and JavaScript: identical. |
+| 2 — Database | implemented on `round87` — Claude | Migration `20261216120000_round87_guest_keys_any_script.sql` (one transaction): new `guest_key_text` (lowercase with the built-in `pg_c_utf8` collation → NFKD → accents removed → fixed map → letters of any script and 0–9), clash check under the new rule (refuses, changes nothing), both unique indexes rebuilt under the same names. Name key NULL when a part has no letters. New `round87-guest-keys-db` (7 checks); the twin case fails on the Round 82 rule alone. |
+| 3 — Page and server | implemented on `round87` — Claude | `index.html` `_guestKeyPart` = database rule; name check skipped when a part is empty. Server unchanged (it reads the database refusal by index name). `round82-guest-duplicate-browser` now compares page keys with both migrations. Two phones saving at once: the database's unique index decides (PGlite has a single connection, so not simulated). Local `npm run test:all` **PASS 210 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 4 — Close | in-progress — Claude | Production clash check (16 Dec, read-only): 162 live rows with identity, 0 name clashes, 0 document clashes, 0 blank names under the new rule. Next: CI, merge, migration after Daniele's «ready», drift, deploy, live checks. |
 
 ### Previous round — Round 86 (closed, 16 December 2026)
 

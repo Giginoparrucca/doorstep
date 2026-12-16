@@ -73,6 +73,7 @@ One line per pull request opened by the private audit pipeline (newest first; de
 - No server, release-rule or host-console change. ROPA citations moved.
 - **Also told to Daniele for Ezio:** the guest-facing arrival text names rooms «BATTAGLIA o BELLATRASE» while this guest was in «Capitignano».
 - **Tests:** `guest-success-entry-browser` rewritten (codes shown, labels, hidden/placeholder/markup, never before release, button opens Home, and a new static check that every `goTo()` target page exists); `guest-entry-refresh-browser` extended (whole page: card at the top on the first screen, labels, language switch, real navigation from the confirmation, card gone on denial). Local `npm run test:all` **PASS 208 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+- **Shipped:** CI `regression` **PASS 209 / FAIL 0 / SKIP 0**; PR #390 merged as `9fea035`; production `index.html` identical to main (serves `entryCodeHero`, no `goTo('home')` left); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 

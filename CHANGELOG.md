@@ -2022,8 +2022,8 @@ Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), wit
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Lockfile and guard | in-progress — Claude | `css-what` → 8.1.0 in `package-lock.json` only; guard test that live code never imports the test-only tools. |
-| 2 — Close | pending | PR, CI, merge, deployment healthy, live smoke; Dependabot #377 superseded. |
+| 1 — Lockfile and guard | implemented on `round86` (`33c6f25`) — Claude | `css-what` 8.0.0 → 8.1.0 in `package-lock.json` only (`package.json` unchanged; checksum identical to Dependabot PR #377); `npm audit`: 0 vulnerabilities. New `round86-test-tools-guard` (106 live files: no import of linkedom/css-select/css-what/jsdom/Playwright/PGlite/ffmpeg-static; dev-only; not bundled). Local `npm run test:all` **PASS 209 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 2 — Close | in-progress — Claude | PR, CI, merge, deployment healthy, live smoke; Dependabot #377 superseded. |
 
 ### Previous round — Round 85 (closed, 16 December 2026)
 

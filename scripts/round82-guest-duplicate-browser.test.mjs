@@ -8,7 +8,9 @@ import fs from 'node:fs';
 import { chromium } from 'playwright';
 const src = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const fn = name => { const a = src.indexOf('function ' + name + '('); assert.ok(a > 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 2); };
-const helpers = [src.slice(src.indexOf('function _guestKeyPart('), src.indexOf('\n', src.indexOf('function _guestKeyPart('))), fn('_findDuplicateGuest'), fn('_duplicateGuestText')].join('\n');
+// Round 87: the key rule is a small block (map + function) before _findDuplicateGuest.
+const keyRule = src.slice(src.indexOf('const _GUEST_KEY_MAP'), src.indexOf('function _findDuplicateGuest('));
+const helpers = [keyRule, fn('_findDuplicateGuest'), fn('_duplicateGuestText')].join('\n');
 let passes = 0;
 
 // Wiring in the real save function.
@@ -24,11 +26,13 @@ let passes = 0;
 // Page keys == database keys.
 {
   const { PGlite } = await import('@electric-sql/pglite');
-  const sql = fs.readFileSync(new URL('../supabase/migrations/20261207150000_round82_unique_guests.sql', import.meta.url), 'utf8');
-  const db = new PGlite(); await db.exec('create role anon; create role authenticated; create role service_role;');
-  await db.exec(sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.checkin_name_key'), sql.indexOf('COMMENT ON FUNCTION public.checkin_name_key')));
-  const part = new Function(helpers.split('\n')[0] + '; return _guestKeyPart;')();
-  for (const [s, n] of [["D'Àngelo", 'Maria-Luisa'], ['  MÜLLER ', 'José'], ['Ñúñez', 'Çelik'], ['O Brien', 'Anne Marie'], ['ÿves', 'ÉLODIE']]) {
+  const mig = f => fs.readFileSync(new URL('../supabase/migrations/' + f, import.meta.url), 'utf8');
+  const db = new PGlite(); await db.exec(`create role anon; create role authenticated; create role service_role;
+    create table public.checkins(id uuid primary key default gen_random_uuid(), property_id uuid, booking_code text, is_test boolean default false,
+      deleted_at timestamptz, identity_erased_at timestamptz, surname text, name text, date_of_birth date, document_number text default '');`);
+  await db.exec(mig('20261207150000_round82_unique_guests.sql')); await db.exec(mig('20261216120000_round87_guest_keys_any_script.sql'));
+  const part = new Function(keyRule + '; return _guestKeyPart;')();
+  for (const [s, n] of [["D'Àngelo", 'Maria-Luisa'], ['  MÜLLER ', 'José'], ['Ñúñez', 'Çelik'], ['O Brien', 'Anne Marie'], ['ÿves', 'ÉLODIE'], ['Иванова', 'Анна'], ['王', '伟'], ['Kowalski', 'Łukasz']]) {
     const dbKey = (await db.query(`select public.checkin_name_key($1,$2,'1990-01-02') k`, [s, n])).rows[0].k;
     assert.equal(part(s) + '|' + part(n) + '|1990-01-02', dbKey, `${s} ${n}`);
   }

@@ -532,6 +532,7 @@ personal_data:
   - Request - name, e-mail, phone (prospect); who referred them; date
   - Referral - status (requested, invited, registered, qualified, rejected), qualifying check-in id and date (no guest data is copied), rejection reason written by the admin
   - Rewards - months per host and their state (banked, applied, void); billing event when applied
+  - E-mail queue (Round 88) - per qualified referral, which of the two e-mails (alert, referrer) is waiting, sent, failed, without address or cancelled, number of tries and an error code; no address, name or message text
   - Shown to the referrer - first name and status only; never e-mail, phone or surname
 recipients:
   - Sub-processors - Supabase, Vercel, Resend (alert e-mail to the admin with the request details; e-mail to the referrer with the first name only)
@@ -545,11 +546,13 @@ security_measures:
   - Rewards append-only (no delete for any role); qualification needs the server-only filing method AND the immutable autofile log row AND the receipt
   - The request page answers the same in every case (no account enumeration), has a honeypot and rate limits per address and per code; logs carry outcomes and counts only
   - Admin list and rejection through the admin endpoint (caller JWT, is_admin), journalled; rejection needs a reason
+  - E-mails retried at most 6 times over about a day and a half, one idempotency key per e-mail at the mail service so a retry is not delivered twice; rejecting a referral cancels unsent e-mails; «Riprova» is admin-only and journalled (Round 88)
 legal_basis:
   - Art. 6(1)(b) steps at the prospect's request prior to a contract (contacting them, activating the account) and performance of the contract with the hosts (the free months)
   - Art. 6(1)(f) legitimate interest in showing the referrer the first name and status of the people they invited (open question for the lawyer)
 evidence:
   - supabase/migrations/20261210120000_round84_referrals.sql
+  - supabase/migrations/20261216130000_round88_referral_notifications.sql
   - api/_referral-request.js
   - api/_referral-tick.js
   - api/_admin-referrals.js

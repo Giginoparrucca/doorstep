@@ -7,6 +7,12 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Rounds 86–88 — three audit findings, in order (Claude, from 16 December 2026)
+
+**Confirmed by Daniele on 16 December 2026** («Go ahead in your proposed order») after Claude's check of the three audit proposals against the code and production, with the proposed answers to every decision. Order: Round 86 `WBNB-U002` (test-only dependency), Round 87 `WBNB-Y011` (non-Latin guest names), Round 88 `WBNB-Y010` (referral e-mail retries). The private drafts are in the audit repository; the PLAN files here were written from the approved proposals.
+
+- **Checked before starting (16 Dec):** U002 — `css-what` 8.0.0 via `linkedom` → `css-select`, `linkedom` a devDependency, nothing in `api/`, `lib/` or the pages loads it; Dependabot PR #377 makes the same lockfile-only bump. Y011 — the database key and the page key both drop everything outside `a–z0–9`; 405 live check-ins, none with a blank name part. Y010 — both e-mails are sent once and only counted on failure; no referral exists in production yet.
+
 ### Round 85 — One police filing per guest, even with simultaneous sends (Claude, 14 December 2026 — shipped)
 
 **Confirmed by Daniele on 14 December 2026** («go ahead with Round 85») after the plain-language recap. Specification: `PLAN_round85_alloggiati_send_claim.md`. Source: audit finding `WBNB-R004`; the audit pipeline confirmed it and held it for a Round, because it needs a database change and owner decisions. The phase table is in **Current round — in-flight**.
@@ -2003,10 +2009,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
+| 87 | Guests with non-Latin names no longer mistaken for duplicates (audit WBNB-Y011) | `PLAN_round87_non_latin_guest_names.md` | pending — confirmed by Daniele 16 Dec 2026 |
+| 88 | Referral reward e-mails retried until they arrive (audit WBNB-Y010) | `PLAN_round88_referral_email_retry.md` | pending — confirmed by Daniele 16 Dec 2026 |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 86 — Patch a test-only page-reading component (audit WBNB-U002)**
+
+Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), with the proposed answers (lockfile only; guard test; no CI scan now). Specification: `PLAN_round86_test_dependency_patch.md`. Rounds 87 (WBNB-Y011) and 88 (WBNB-Y010) follow, in that order.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Lockfile and guard | implemented on `round86` (`33c6f25`) — Claude | `css-what` 8.0.0 → 8.1.0 in `package-lock.json` only (`package.json` unchanged; checksum identical to Dependabot PR #377); `npm audit`: 0 vulnerabilities. New `round86-test-tools-guard` (106 live files: no import of linkedom/css-select/css-what/jsdom/Playwright/PGlite/ffmpeg-static; dev-only; not bundled). Local `npm run test:all` **PASS 209 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 2 — Close | in-progress — Claude | PR, CI, merge, deployment healthy, live smoke; Dependabot #377 superseded. |
+
+### Previous round — Round 85 (closed, 16 December 2026)
 
 **Round 85 — One police filing per guest, even with simultaneous sends**
 

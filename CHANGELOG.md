@@ -72,7 +72,7 @@ One line per pull request opened by the private audit pipeline (newest first; de
   - Both boxes are emptied whenever hidden or when access is withdrawn (an early version left the hidden confirmation text in the page — caught by the denial test).
 - No server, release-rule or host-console change. ROPA citations moved.
 - **Also told to Daniele for Ezio:** the guest-facing arrival text names rooms «BATTAGLIA o BELLATRASE» while this guest was in «Capitignano».
-- **Tests:** `guest-success-entry-browser` rewritten (codes shown, labels, hidden/placeholder/markup, never before release, button opens Home, and a new static check that every `goTo()` target page exists); `guest-entry-refresh-browser` extended (whole page: card at the top on the first screen, labels, language switch, real navigation from the confirmation, card gone on denial).
+- **Tests:** `guest-success-entry-browser` rewritten (codes shown, labels, hidden/placeholder/markup, never before release, button opens Home, and a new static check that every `goTo()` target page exists); `guest-entry-refresh-browser` extended (whole page: card at the top on the first screen, labels, language switch, real navigation from the confirmation, card gone on denial). Local `npm run test:all` **PASS 208 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
 
 ### Fix — the check-in confirmation says where the access code is (Claude, 9 December 2026)
 

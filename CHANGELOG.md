@@ -7,6 +7,12 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 89 — Established hosts: short reminder, referral banner, admin view = host view (Claude, from 17 December 2026)
+
+**Confirmed by Daniele on 17 December 2026** («Go ahead with Round 89») after the plain-language recap. Specification: `PLAN_round89_established_hosts_admin_view.md`. The phase table is in **Current round — in-flight**.
+
+- **Found while preparing (17 Dec, read-only):** three established hosts still see the full 5-step setup card — Bedda Matri Loft (46 guests filed, 2/5), Antica Torre (38 filed, setup completed 21 Oct, now 3/5 with «test check-in» first missing), Casa Flora Taranto (23 filed, 4/5). Only 6 hosts have ever completed setup, so the referral banner could reach at most 6. In admin view the setup checklist is computed with the admin's own account (notification settings, onboarding row); no stray rows were written (the database refuses them).
+
 ### Rounds 86–88 — three audit findings, in order (Claude, from 16 December 2026)
 
 **Confirmed by Daniele on 16 December 2026** («Go ahead in your proposed order») after Claude's check of the three audit proposals against the code and production, with the proposed answers to every decision. Order: Round 86 `WBNB-U002` (test-only dependency), Round 87 `WBNB-Y011` (non-Latin guest names), Round 88 `WBNB-Y010` (referral e-mail retries). The private drafts are in the audit repository; the PLAN files here were written from the approved proposals.
@@ -2013,6 +2019,19 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 89 — Established hosts: short reminder, referral banner, admin view = host view**
+
+Daniele confirmed on 17 December 2026 («Go ahead with Round 89»). Specification: `PLAN_round89_established_hosts_admin_view.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — In-use reminder | in-progress — Claude | Test step done for properties in use; one-line reminder instead of the setup card. |
+| 2 — Referral banner for established hosts | pending | Banner for hosts with a property in use; only the full card or billing blocks it. |
+| 3 — Admin view = host view | pending | Admin-only read of the owner's state; same cards, read-only. |
+| 4 — Close | pending | Full suite, CI, deploy, live checks. |
+
+### Previous round — Round 88 (closed, 17 December 2026)
 
 **Round 88 — Referral reward e-mails retried until they arrive (audit WBNB-Y010)**
 

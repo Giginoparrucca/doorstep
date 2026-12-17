@@ -67,7 +67,24 @@ await ok('qualified referral shows the filing date and 2 + 2 banked months; tota
   const b = await list(); const r = b.referrals[0];
   assert.equal(r.status, 'qualified'); assert.equal(new Date(r.qualifying_filed_at).toISOString(), '2026-12-11T03:00:00.000Z');
   assert.deepEqual([r.rewards.referrer.months, r.rewards.referrer.status, r.rewards.referred.status], [2, 'banked', 'banked']);
-  assert.deepEqual(b.totals, { referrals: 1, qualified: 1, months_banked: 4, months_applied: 0 });
+  assert.deepEqual(b.totals, { referrals: 1, qualified: 1, months_banked: 4, months_applied: 0, emails_attention: 0 });
+  // Round 88: the two queued e-mails, status only (no address, no text).
+  assert.deepEqual(r.notifications.map(n => [n.kind, n.status, n.attempts]), [['admin_alert', 'pending', 0], ['referrer_reward', 'pending', 0]]);
+  assert.deepEqual(Object.keys(r.notifications[0]).sort(), ['attempts', 'id', 'kind', 'last_error', 'next_attempt_at', 'sent_at', 'status']);
+});
+await ok('Round 88 «Riprova»: only a failed or no-address e-mail; bad id 400, unknown 404, not retriable 409; totals flag e-mails to check', async () => {
+  const [alert, toRef] = (await list()).referrals[0].notifications;
+  await svc(`update public.referral_notifications set status = 'failed', attempts = 6, last_error = 'resend_http_503' where id = $1`, [alert.id]);
+  await svc(`update public.referral_notifications set status = 'no_address', last_error = 'no_address' where id = $1`, [toRef.id]);
+  assert.equal((await list()).totals.emails_attention, 2);
+  assert.equal((await handleReferralsAction('referrals_retry', { id: 'x' }, { deps })).status, 400);
+  assert.equal((await handleReferralsAction('referrals_retry', { id: '00000000-0000-4000-8000-000000000999' }, { actor: 'admin@example.invalid', deps })).status, 404);
+  const out = await handleReferralsAction('referrals_retry', { id: alert.id }, { actor: 'admin@example.invalid', deps });
+  assert.equal(out.status, 200); assert.deepEqual(out.audit, { target: alert.id, previous_status: 'failed' });
+  const again = await handleReferralsAction('referrals_retry', { id: alert.id }, { actor: 'admin@example.invalid', deps });
+  assert.equal(again.status, 409, 'already waiting');
+  const n = (await list()).referrals[0].notifications.find(x => x.id === alert.id);
+  assert.deepEqual([n.status, n.attempts], ['pending', 0]);
 });
 await ok('reject: id and a reason of 3–500 characters required; voids banked months; audit carries counts only', async () => {
   const id = (await list()).referrals[0].id;
@@ -77,6 +94,7 @@ await ok('reject: id and a reason of 3–500 characters required; voids banked m
   const out = await handleReferralsAction('referrals_reject', { id, reason: 'Stessa persona del segnalatore' }, { actor: 'admin@example.invalid', deps });
   assert.equal(out.status, 200); assert.equal(out.body.voided, 2);
   assert.deepEqual(out.audit, { target: id, voided: 2, applied_kept: 0 });
+  assert.equal(out.body.notifications_cancelled, 2, 'Round 88: unsent e-mails cancelled');
   const r = (await list()).referrals[0];
   assert.deepEqual([r.status, r.rejected_reason, r.rewards.referrer.status, r.rewards.referred.status], ['rejected', 'Stessa persona del segnalatore', 'void', 'void']);
   assert.equal((await handleReferralsAction('referrals_delete', {}, { deps })).status, 400);
@@ -115,6 +133,12 @@ await ok('gate: reject is journalled BEFORE it runs (no journal → nothing chan
   const src = fs.readFileSync(new URL('../api/admin-host-health.js', import.meta.url), 'utf8');
   assert.ok(src.indexOf('const gate = await verifyAdmin(req, deps);') < src.indexOf("action === 'referrals_list'"));
   assert.match(src, /action === 'referrals_reject'[\s\S]{0,1200}if \(write && !\(await audit\.first\(ev\)\)\) return res\.status\(AUDIT_UNAVAILABLE/);
+  // Round 88: «Riprova» is a write too — journalled before it runs, on the notification.
+  const rid = (await list()).referrals[0].notifications[0].id;
+  const rr = await call({ action: 'referrals_retry', id: rid });
+  assert.deepEqual(rr.journal.map(j => j.slice(0, 2)), [['first', 'referrals_retry'], ['after', 'referrals_retry']]);
+  assert.equal(rr.journal[0][2], rid); assert.equal(rr.status, 409, 'a cancelled e-mail cannot be retried');
+  for (const o of [{ user: false }, { admin: false }]) assert.equal((await call({ action: 'referrals_retry', id: rid }, o)).reads, 0, 'refused before any read');
 });
 await ok('contacts list carries «Segnalato da» for a referred contact (admin-users chip)', async () => {
   const { handleContactsAction } = await import('../api/_admin-contacts.js');

@@ -35,11 +35,14 @@ const fetchImpl = async (url, init = {}) => {
   const u = new URL(String(url));
   if (u.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = u.pathname.split('/').pop(), args = JSON.parse(init.body); const names = Object.keys(args);
-    const r = await svc(`select public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')}) r`, names.map(n => args[n]));
+    const call = `public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')})`;
+    // Round 88: the claim returns a set of rows (PostgREST answers an array).
+    if (fn === 'referral_notifications_claim') return Response.json((await svc(`select * from ${call}`, names.map(n => args[n]))).rows);
+    const r = await svc(`select ${call} r`, names.map(n => args[n]));
     return Response.json(r.rows[0].r);
   }
   if (u.pathname === '/rest/v1/host_contacts') { const [col, v] = u.searchParams.has('id') ? ['id', u.searchParams.get('id')] : ['user_id', u.searchParams.get('user_id')]; return Response.json((await db.query(`select full_name, email from public.host_contacts where ${col} = $1`, [v.slice(3)])).rows); }
-  if (u.pathname === '/rest/v1/referrals') return Response.json((await db.query(`select contact_id from public.referrals where id = $1`, [u.searchParams.get('id').slice(3)])).rows);
+  if (u.pathname === '/rest/v1/referrals') return Response.json((await db.query(`select referrer_user_id, referred_user_id, first_name, contact_id from public.referrals where id = $1`, [u.searchParams.get('id').slice(3)])).rows);
   if (u.pathname === '/rest/v1/properties') { const uid = u.searchParams.get('owner_id').slice(3); return Response.json((await db.query(`select host_language from public.properties where owner_id = $1`, [uid])).rows); }
   throw new Error('unexpected ' + u);
 };
@@ -74,7 +77,7 @@ await ok('after the launch: banked months applied in the same tick; the e-mail s
   await autofiled(P2, '2026-12-12T03:00:00Z');
   const c = await tick();
   assert.equal(c.qualified, 1); assert.equal(c.prelaunch, false); assert.equal(c.applied, 4, 'two earlier banked + two new');
-  const en = mails.at(-1); assert.equal(en.subject, 'You earned 2 free months on WelcomeBnB'); assert.match(en.html, /added to your subscription/); assert.match(en.html, /John/);
+  const en = mails.filter(m => m.to === 'rita@example.invalid').at(-1); assert.equal(en.subject, 'You earned 2 free months on WelcomeBnB'); assert.match(en.html, /added to your subscription/); assert.match(en.html, /John/);
   assert.equal((await db.query(`select count(*)::int n from public.billing_events where action='referral_reward_applied'`)).rows[0].n, 4);
   assert.equal((await tick()).applied, 0);
 });

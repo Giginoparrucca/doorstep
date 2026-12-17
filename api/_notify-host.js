@@ -393,12 +393,15 @@ async function _sendTelegram({ chatId, text, url }) {
 
 // Round 51 Phase 5 — plain transactional email with caller-built HTML
 // (onboarding nudges). Returns the Resend id for the CHANGELOG evidence.
-export async function sendHostEmail(to, subject, html) {
+// opts.idempotencyKey (Round 88): the mail service delivers one message per key
+// (within its 24 h window), so a retry after a lost reply is not sent twice.
+export async function sendHostEmail(to, subject, html, opts = {}) {
   if (!RESEND_KEY) return { ok: false, error: 'no resend key' };
   try {
+    const key = typeof opts.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{8,200}$/.test(opts.idempotencyKey) ? opts.idempotencyKey : null;
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
       body: JSON.stringify({ from: REMINDER_FROM, to: [to], subject, html }),
       signal: AbortSignal.timeout(8000),
     });

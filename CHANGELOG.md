@@ -2009,11 +2009,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 88 | Referral reward e-mails retried until they arrive (audit WBNB-Y010) | `PLAN_round88_referral_email_retry.md` | pending — confirmed by Daniele 16 Dec 2026 |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 88 — Referral reward e-mails retried until they arrive (audit WBNB-Y010)**
+
+Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), with the proposed answers (6 tries over about a day and a half; no address shown at once; reject cancels; no automatic resend). Specification: `PLAN_round88_referral_email_retry.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Database | shipped — PR #393 — Claude | Migration `20261216130000_round88_referral_notifications.sql`: `referral_notifications` (one row per referral × alert / referrer e-mail, queued in the qualification's own transaction; status, tries, error code only), claim / finish / retry functions, reject cancels unsent e-mails, audit action `referrals_retry`. Service role only. |
+| 2 — Sender | shipped — PR #393 — Claude | `api/_referral-tick.js` sends what is due each tick (atomic claim, alert first, database clock), retries after 10 min / 30 min / 2 h / 6 h / 24 h, «failed» after 6, no address → «no_address» without trying; `sendHostEmail` takes a Resend idempotency key (one per e-mail). The first full run caught an ordering flake in the new test (an UPDATE's returned rows are unordered); the claim now sorts them. |
+| 3 — Admin | shipped — PR #393 — Claude | Ops → Referral: each e-mail's status, «Riprova» on failed / no-address ones (admin check before any read, journalled before it runs), «E-mail da controllare» count. IT/EN dictionary `v=5` («Sent ✓», «Not sent»: the plain words already meant something else). ROPA «Programma referral» updated. |
+| 4 — Close | shipped — PR #393 (`cc41e6c`) — Claude | Tests: new `round88-referral-notifications` (8); Round 84 tick, admin and admin-browser tests extended; the referral DB fixture applies Round 88. Local `npm run test:all` **PASS 211 / FAIL 1 / SKIP 0** (named container-only `share-browser`); CI `regression` **PASS 212 / FAIL 0 / SKIP 0**. Production: 0 referrals before the change (nothing could qualify in between). Daniele said «Ready» (17 Dec); **migration applied as `round88_referral_notifications`**, listed by the drift lookup; RLS on; anon/authenticated cannot read or call; service role insert yes, delete no; audit check includes `referrals_retry`; claim on the empty queue returns nothing. Code merged after the migration; production `admin-referrals.js` and dictionary identical to main; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. No referral has qualified yet, so no e-mail could have been lost before this change. |
+
+### Previous round — Round 87 (closed, 17 December 2026)
 
 **Round 87 — Guests with non-Latin names are no longer mistaken for duplicates (audit WBNB-Y011)**
 
@@ -2023,10 +2035,10 @@ Daniele confirmed on 16 December 2026 («Go ahead in your proposed order»), wit
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Rule and test list | implemented on `round87` — Claude | Shared case list `scripts/fixtures/round87-guest-keys.json`: 48 inputs (Latin, accents, ł/ß/æ/œ/þ, Turkish İ/ı, Cyrillic, Greek incl. final sigma, Chinese, Korean, Thai, Devanagari, Arabic, Hebrew, full-width, ligatures, Arabic/Persian digits, symbols-only) + 5 pairs that must never match (Анна/Anna, СА/CA…). Same 45-case probe run read-only in production, PGlite and JavaScript: identical. |
-| 2 — Database | implemented on `round87` — Claude | Migration `20261216120000_round87_guest_keys_any_script.sql` (one transaction): new `guest_key_text` (lowercase with the built-in `pg_c_utf8` collation → NFKD → accents removed → fixed map → letters of any script and 0–9), clash check under the new rule (refuses, changes nothing), both unique indexes rebuilt under the same names. Name key NULL when a part has no letters. New `round87-guest-keys-db` (7 checks); the twin case fails on the Round 82 rule alone. |
-| 3 — Page and server | implemented on `round87` — Claude | `index.html` `_guestKeyPart` = database rule; name check skipped when a part is empty. Server unchanged (it reads the database refusal by index name). `round82-guest-duplicate-browser` now compares page keys with both migrations. Two phones saving at once: the database's unique index decides (PGlite has a single connection, so not simulated). Local `npm run test:all` **PASS 210 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
-| 4 — Close | in-progress — Claude | Production clash check (16 Dec, read-only): 162 live rows with identity, 0 name clashes, 0 document clashes, 0 blank names under the new rule. CI `regression` **PASS 211 / FAIL 0 / SKIP 0**; PR #392 merged as `4d4d080`; production `index.html` identical to main (new rule served); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. Until the migration runs, the database keeps the Round 82 rule (it refuses what it refused before; nothing gets looser). **Waiting for Daniele's «ready»** to apply the migration, then the drift check. |
+| 1 — Rule and test list | shipped — PR #392 — Claude | Shared case list `scripts/fixtures/round87-guest-keys.json`: 48 inputs (Latin, accents, ł/ß/æ/œ/þ, Turkish İ/ı, Cyrillic, Greek incl. final sigma, Chinese, Korean, Thai, Devanagari, Arabic, Hebrew, full-width, ligatures, Arabic/Persian digits, symbols-only) + 5 pairs that must never match (Анна/Anna, СА/CA…). Same 45-case probe run read-only in production, PGlite and JavaScript: identical. |
+| 2 — Database | shipped — PR #392 — Claude | Migration `20261216120000_round87_guest_keys_any_script.sql` (one transaction): new `guest_key_text` (lowercase with the built-in `pg_c_utf8` collation → NFKD → accents removed → fixed map → letters of any script and 0–9), clash check under the new rule (refuses, changes nothing), both unique indexes rebuilt under the same names. Name key NULL when a part has no letters. New `round87-guest-keys-db` (7 checks); the twin case fails on the Round 82 rule alone. |
+| 3 — Page and server | shipped — PR #392 — Claude | `index.html` `_guestKeyPart` = database rule; name check skipped when a part is empty. Server unchanged (it reads the database refusal by index name). `round82-guest-duplicate-browser` now compares page keys with both migrations. Two phones saving at once: the database's unique index decides (PGlite has a single connection, so not simulated). Local `npm run test:all` **PASS 210 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 4 — Close | shipped — PR #392 (`4d4d080`) — Claude | Production clash check (16 Dec, read-only): 162 live rows with identity, 0 name clashes, 0 document clashes, 0 blank names under the new rule. CI `regression` **PASS 211 / FAIL 0 / SKIP 0**; PR #392 merged as `4d4d080`; production `index.html` identical to main (new rule served); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. Until the migration runs, the database keeps the Round 82 rule (it refuses what it refused before; nothing gets looser). Daniele said «Ready» (17 Dec). **Migration applied to production as `round87_guest_keys_any_script`**: the drift lookup lists it and all 57 repository migrations are present (none missing); both indexes rebuilt under the same names; the three functions are immutable and anon cannot execute them; a live probe in a transaction rolled back on purpose saved Cyrillic twins and refused the real duplicate (0 rows left). |
 
 ### Previous round — Round 86 (closed, 16 December 2026)
 

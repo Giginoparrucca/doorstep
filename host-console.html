@@ -5868,7 +5868,7 @@ async function showPanel(id, btn) {
   if (id === 'settings' && typeof renderHostTermsSettings === 'function') renderHostTermsSettings();
   if (id === 'settings' && typeof renderAccountEmailCard === 'function') renderAccountEmailCard();
   if (id === 'settings' && typeof renderHostBillingSettings === 'function') renderHostBillingSettings();
-  if (id === 'settings' && _isAdminView()) adminLockControls(document.getElementById('hostBillingSettingsCard')); // Round 89
+  if (id === 'settings' && typeof _isAdminView === 'function' && _isAdminView() && typeof adminLockControls === 'function') adminLockControls(document.getElementById('hostBillingSettingsCard')); // Round 89
   if (id === 'calendar') renderCalendarPanel(); // Round 40 T5
   // Round 43 — "Come funziona" pill next to the panel title. Uses a
   // lightweight loader pill until host-guides.js is lazy-loaded on

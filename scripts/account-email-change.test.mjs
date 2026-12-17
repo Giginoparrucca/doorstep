@@ -159,7 +159,8 @@ try {
       await page.addScriptTag({ content: `var hostLang=${JSON.stringify(lang)};window.__wbnbInitialHash=${JSON.stringify(hash)};const HT=${JSON.stringify(dict(lang))};function h(k){return HT[k]||k;}
         window.updates=[];let U=${JSON.stringify(user)};const sb={auth:{getUser:async()=>({data:{user:U}}),updateUser:async(a,o)=>{window.updates.push([a,o]);if(a.email==='taken@example.invalid')return{error:{message:'A user with this email address has already been registered'}};U={...U,new_email:a.email};return{error:null};}}};
         window.WELCOME_BNB_CONFIG={support:{whatsapp:'+39 350 000 0000',email:'info@example.invalid'}};
-        ${fn('_isAdminView')}${fn('toggleLostEmailHelp')}${fn('renderAccountEmailCard')}${fn('requestEmailChange')}${fn('showEmailChangeNotice')}` });
+        function loadAdminHostState(){return Promise.resolve(_isAdminView()?{account:{email:'owner@example.invalid',new_email:null}}:null);}
+        ${fn('_isAdminView')}${fn('adminLockControls')}${fn('toggleLostEmailHelp')}${fn('renderAccountEmailCard')}${fn('requestEmailChange')}${fn('showEmailChangeNotice')}` });
       await page.addScriptTag({ content: read('host-onboarding.js') });
     };
     await boot();
@@ -186,10 +187,13 @@ try {
     assert.match(wa, /^https:\/\/wa\.me\/393500000000\?text=/); assert.match(decodeURIComponent(wa), lang === 'it' ? /Email attuale: … Nuova email: …/ : /Current email: … New email: …/);
     assert.match(await page.getAttribute('#acctLostEmailHelp [data-lost-email-channel="email"]', 'href'), /^mailto:info@example\.invalid\?subject=/);
     await page.click('[data-acct-lost]'); assert.equal(await page.isVisible('#acctLostEmailHelp'), false, 'toggles closed');
-    // Admin view (?p=): hidden and inert (the session there is the admin's own).
+    // Admin view (?p=), Round 89: the OWNER's e-mail (from the admin-only read),
+    // never the admin's own session; every control locked; no change possible.
     await boot('?p=00000000-0000-4000-8000-000000000001&admin=1');
-    await page.evaluate(() => { document.getElementById('hostAccountEmailCard').style.display = ''; return renderAccountEmailCard(); });
-    assert.equal(await page.isVisible('#hostAccountEmailCard'), false, 'hidden in admin view');
+    await page.evaluate(() => renderAccountEmailCard());
+    assert.equal(await page.isVisible('#hostAccountEmailCard'), true, 'shown in admin view');
+    assert.match(await page.textContent('[data-acct-current]'), /owner@example\.invalid/); assert.doesNotMatch(await page.textContent('#hostAccountEmailCard'), /old@example\.invalid/);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#hostAccountEmailCard button, #hostAccountEmailCard input')].every(n => n.disabled && n.hasAttribute('data-admin-locked'))), 'locked');
     await page.evaluate(() => { document.getElementById('acctNewEmail').value = 'x@example.invalid'; return requestEmailChange(); });
     assert.deepEqual(await page.evaluate(() => window.updates), [], 'no change from the admin view');
     // Return notices.

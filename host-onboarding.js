@@ -61,7 +61,16 @@
     if (!property || !property.id) return null;
     var sb = W.sb;
     var userId = null;
-    try { var u = await sb.auth.getUser(); userId = u && u.data && u.data.user && u.data.user.id || null; } catch (_) {}
+    // Round 89: in the admin view («?p=») the checklist is the OWNER's — their
+    // onboarding row and notification settings, from the admin-only server read.
+    var adminState = null;
+    if (_adminView()) {
+      adminState = typeof W.loadAdminHostState === 'function' ? await W.loadAdminHostState() : null;
+      if (!adminState || adminState.property_id !== property.id) return null;
+      userId = adminState.owner_id;
+    } else {
+      try { var u = await sb.auth.getUser(); userId = u && u.data && u.data.user && u.data.user.id || null; } catch (_) {}
+    }
     if (!userId) return null;
 
     // Alloggiati creds (indirect via existing endpoint OR direct table
@@ -85,22 +94,36 @@
     } catch (_) { /* non-fatal */ }
 
     var notificationSettings = null;
-    try {
-      var ns = await sb.from('host_notification_settings').select('push_enabled,telegram_enabled,email_mode').eq('host_id', userId).maybeSingle();
-      if (ns && ns.data) notificationSettings = ns.data;
-    } catch (_) {}
-
     var ob = null;
-    try {
-      var obq = await sb.from('host_onboarding').select('*').eq('user_id', userId).eq('property_id', property.id).maybeSingle();
-      if (obq && obq.data) ob = obq.data;
-    } catch (_) {}
+    if (adminState) {
+      notificationSettings = adminState.notifications && adminState.notifications.settings || null;
+      ob = adminState.onboarding || null;
+    } else {
+      try {
+        var ns = await sb.from('host_notification_settings').select('push_enabled,telegram_enabled,email_mode').eq('host_id', userId).maybeSingle();
+        if (ns && ns.data) notificationSettings = ns.data;
+      } catch (_) {}
+      try {
+        var obq = await sb.from('host_onboarding').select('*').eq('user_id', userId).eq('property_id', property.id).maybeSingle();
+        if (obq && obq.data) ob = obq.data;
+      } catch (_) {}
+    }
 
     testBooking = null;
     var tq = await sb.from('ota_reservations').select('booking_code').eq('property_id', property.id).eq('is_test', true).contains('raw', { onboarding_test: true }).is('deleted_at', null).gte('created_at', new Date(Date.now()-86400000).toISOString()).limit(1);
     if (tq.error) throw tq.error;
     testBooking = tq.data && tq.data[0] || null;
     var hasTestCheckin = !!(ob && ob.test_checkin_done_at);
+
+    // Round 89: in use = setup completed once, or a real guest sent to the police.
+    var inUse = adminState ? !!adminState.in_use : !!(ob && ob.completed_at);
+    if (!inUse && !adminState) {
+      try {
+        var fq = await sb.from('checkins').select('id').eq('property_id', property.id).eq('is_test', false)
+          .is('deleted_at', null).eq('alloggiati_status', 'filed').limit(1);
+        inUse = !!(fq && !fq.error && Array.isArray(fq.data) && fq.data.length);
+      } catch (_) {}
+    }
 
     // Round 78: steps with photos count as check-in instructions.
     var entryStepsCount = 0;
@@ -116,6 +139,7 @@
       alloggiatiCreds: alloggiatiCreds,
       notificationSettings: notificationSettings,
       hasTestCheckin: hasTestCheckin,
+      inUse: inUse,
       onboardingState: ob || { skips: {} },
       regionCompliance: _resolveRegion(property),
     };
@@ -189,6 +213,21 @@
     if (readiness.ready) return testBooking
       ? '<button class="obx-test-delete obx-help" type="button">' + esc(hk('obx_test_delete')) + '</button>'
       : '';
+    // Round 89: a property in use gets one line with what is still missing
+    // (the test check-in already counts as done), not the setup card.
+    if (readiness.inUse) {
+      if (dismissed) return '';
+      var todo = readiness.steps.filter(function (s) { return !s.done; });
+      if (!todo.length) return '';
+      var first = todo[0], ui = STEP_UI[first.id] || { ctaSection: 'prop' };
+      return '' +
+        '<div class="obx-reminder" role="status">' +
+        '  <span class="obx-reminder-text">' + esc(it() ? 'Da completare: ' : 'Still to do: ') +
+        todo.map(function (s) { return esc(_stepTitle(s.id)); }).join(' · ') + '</span>' +
+        '  <button class="obx-cta obx-reminder-cta" type="button" data-section="' + esc(ui.ctaSection) + '" data-focus="' + esc(first.missing[0] || '') + '">' + esc(_stepCta(first.id)) + '</button>' +
+        '  <button class="obx-dismiss" type="button">' + esc(hk('obx_hide', it() ? 'Nascondi' : 'Hide')) + '</button>' +
+        '</div>';
+    }
     if (dismissed && !testBooking) {
       // Collapsed badge version
       return '' +
@@ -442,7 +481,9 @@
   }
 
   // ── mount into the dashboard panel ──────────────────────────────────
+  function _adminView() { try { return !!new URLSearchParams(W.location.search).get('p'); } catch (_) { return false; } }
   async function _upsertFirstSeen(userId, propId) {
+    if (_adminView()) return; // Round 89: the admin view never writes the host's setup state
     try {
       await W.sb.from('host_onboarding').upsert(
         { user_id: userId, property_id: propId, first_seen_at: new Date().toISOString() },
@@ -451,6 +492,7 @@
     } catch (_) {}
   }
   async function _markCompleted(userId, propId) {
+    if (_adminView()) return;
     try {
       await W.sb.from('host_onboarding').update({ completed_at: new Date().toISOString() })
         .eq('user_id', userId).eq('property_id', propId).is('completed_at', null);
@@ -542,6 +584,10 @@
     if (expandBtn) expandBtn.onclick = function () { return saveVisibility(expandBtn, null); };
     var dismissBtn = holder.querySelector('.obx-dismiss');
     if (dismissBtn) dismissBtn.onclick = function () { return saveVisibility(dismissBtn, new Date().toISOString()); };
+    // Round 89: in the admin view the host's setup decisions are shown, never changed.
+    if (_adminView() && typeof W.adminLockControls === 'function') {
+      Array.prototype.forEach.call(holder.querySelectorAll('.obx-dismiss,.obx-expand,.obx-choice,.obx-test-start,.obx-test-delete'), function (b) { W.adminLockControls(b); });
+    }
 
     // Side effects: upsert first_seen_at the first time we see this
     // (host, property), and set completed_at the first time ready flips.
@@ -562,6 +608,8 @@
       '.obx-head-title{font-weight:600;font-size:0.98rem;flex:1}',
       '.obx-progress-text{font-size:0.78rem;color:#4b5563}',
       '.obx-dismiss{border:0;background:transparent;color:#6b7280;font-size:0.78rem;cursor:pointer;padding:4px 8px}',
+      '.obx-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;font-size:0.85rem;color:#78350f;max-width:100%;box-sizing:border-box}',
+      '.obx-reminder-text{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}',
       '.obx-dismiss:hover{color:#111827}',
       '.obx-choice{font:inherit;font-size:0.72rem;background:transparent;border:0;color:#4b5563;cursor:pointer;text-decoration:underline;padding:2px 0}',
       '.obx-collapsed-badge{display:inline-flex;gap:8px;align-items:center;background:#f3f4f6;padding:8px 12px;border-radius:10px}',

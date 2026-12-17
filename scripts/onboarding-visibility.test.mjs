@@ -48,6 +48,17 @@ console.log('PASS ready property removes the entire checklist automatically, inc
 const readyProperty={...w.propertyData};
 activeTestBooking={booking_code:'WB-TEST1234'};await w.HostOnboarding.renderChecklist();assert.ok(document.querySelector('#onboardingHostContainer > .obx-test-delete'));assert.equal(document.querySelectorAll('#onboardingHostContainer .obx-step').length,0);activeTestBooking=null;await w.HostOnboarding.renderChecklist();assert.equal(document.getElementById('onboardingHostContainer').innerHTML,'');
 console.log('PASS active test cleanup remains separate from completed-step controls');
+// Round 89: setup was completed above, so the property is «in use»: a regression
+// shows one reminder line (no card, no test step), hidden with «Nascondi».
+assert.ok(ob.completed_at,'completion recorded');
+w.propertyData={...readyProperty,ical_feeds:[]};await w.HostOnboarding.renderChecklist();
+{const holder=document.getElementById('onboardingHostContainer');
+ assert.equal(holder.querySelectorAll('.obx-card,.obx-step').length,0,'no setup card');
+ assert.ok(holder.querySelector('.obx-reminder'));assert.match(holder.textContent,/Da completare: .*Collega il calendario/);
+ assert.doesNotMatch(holder.textContent,/Prova come ospite/,'test step not listed');
+ assert.equal(holder.querySelector('.obx-reminder-cta').getAttribute('data-focus'),'ical_feeds');}
+console.log('PASS Round 89: a property that completed setup shows one reminder line, not the card');
+delete ob.completed_at;
 w.propertyData={...readyProperty,ical_feeds:[]};await w.HostOnboarding.renderChecklist();
 const autoContent=document.querySelector('#onboardingHostContainer [data-step="content"]').innerHTML;
 assert.equal(document.querySelectorAll('#onboardingHostContainer .obx-done button').length,0);
@@ -94,3 +105,23 @@ await ctx.renderDashboard();assert.ok(!document.getElementById('dashboardContent
 console.log('PASS language switch instantly relabels and clears loading when requests finish');
 w.HostOnboarding.renderPropertyAttention('oggi');assert.equal(attention.style.display,'none');w.propertyId='other';w.HostOnboarding.renderPropertyAttention('prop');assert.equal(attention.style.display,'none');
 console.log('PASS section/property switches hide stale attention state');
+// Round 89 — admin view («?p=»): the OWNER's setup state from the admin-only read;
+// nothing written with the admin's session; host-only setup controls locked.
+{
+  const writes=[];const realFrom=w.sb.from;
+  w.sb.from=t=>{const q=realFrom(t);return new Proxy(q,{get(target,key){if(['upsert','update','insert'].includes(key)&&t==='host_onboarding')return arg=>{writes.push([t,key]);return target[key](arg);};return target[key];}});};
+  const locked=[];w.adminLockControls=n=>{locked.push(n.className);};
+  ctx.URLSearchParams=URLSearchParams;w.location={search:'?p=fixture'};
+  w.loadAdminHostState=async()=>({property_id:'fixture',owner_id:'owner-1',in_use:true,onboarding:{skips:{},completed_at:null,checklist_dismissed_at:null},notifications:{settings:{push_enabled:false,email_mode:'off'}}});
+  w.propertyId='fixture';w.propertyData={...readyProperty,ical_feeds:[]};
+  await w.HostOnboarding.renderChecklist();
+  const holder=document.getElementById('onboardingHostContainer');
+  assert.ok(holder.querySelector('.obx-reminder'),'owner in use → reminder line');
+  assert.match(holder.textContent,/Collega il calendario|Connect the calendar/);assert.match(holder.textContent,/Attiva le notifiche|Turn on notifications/,'owner\'s notification settings, not the admin\'s');
+  assert.deepEqual(writes,[],'no write with the admin session');
+  assert.ok(locked.some(c=>/obx-dismiss/.test(c)),'«Nascondi» locked');
+  w.loadAdminHostState=async()=>null;await w.HostOnboarding.renderChecklist();
+  assert.match(holder.textContent,/Impossibile|load/i,'no owner state → the load error, never the admin\'s own state');
+  delete w.location;delete w.loadAdminHostState;w.sb.from=realFrom;
+  console.log('PASS Round 89 admin view: owner\'s setup state, nothing written, host-only controls locked');
+}

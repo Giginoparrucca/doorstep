@@ -13,7 +13,12 @@ assert.ok(start > 0 && block.includes('function initHostBilling('));
 assert.ok(!/innerHTML/.test(block), 'Round 72 block never uses innerHTML');
 const initFn = source.slice(source.indexOf('async function init() {'), source.indexOf('\n}\n', source.indexOf('async function init() {')));
 assert.ok(initFn.indexOf('initHostBilling()') > initFn.indexOf('ensureHostTerms()'), 'after the terms window');
-assert.match(initFn, /if \(!adminPropId && typeof initHostBilling === 'function'\) initHostBilling\(\);/, 'never in the admin ?p= view');
+// Round 89: the admin ?p= view also runs it — with the OWNER's state, locked, never the paywall.
+assert.match(initFn, /if \(typeof initHostBilling === 'function'\) initHostBilling\(\);/, 'runs in both views');
+{ const ib = block.slice(block.indexOf('async function initHostBilling('), block.indexOf('function renderHostBillingBanner('));
+  const adminBranch = ib.indexOf('if (_isAdminView()) {\n    // Round 89');
+  assert.ok(adminBranch > 0 && adminBranch < ib.indexOf('_applyBillingReadOnly();') && adminBranch < ib.indexOf('_showBillingPaywall();'), 'admin view returns before read-only mode and the paywall');
+  assert.match(ib.slice(adminBranch, ib.indexOf('_applyBillingReadOnly();')), /adminLockControls\(document\.getElementById\('hostBillingBanner'\)\)/, 'banner controls locked'); }
 assert.ok(source.includes('<div id="hostBillingBanner" role="status" style="display:none;"></div>'));
 assert.ok(source.includes('<div class="form-card" id="hostBillingSettingsCard" style="display:none;"></div>'));
 const fn = name => { const i = source.indexOf('function ' + name + '('); assert.ok(i >= 0, name); return source.slice(i, source.indexOf('\n}\n', i) + 2); };

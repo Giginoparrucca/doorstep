@@ -7,6 +7,12 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Round 89 — Established hosts: short reminder, referral banner, admin view = host view (Claude, from 17 December 2026)
+
+**Confirmed by Daniele on 17 December 2026** («Go ahead with Round 89») after the plain-language recap. Specification: `PLAN_round89_established_hosts_admin_view.md`. The phase table is in **Current round — in-flight**.
+
+- **Found while preparing (17 Dec, read-only):** three established hosts still see the full 5-step setup card — Bedda Matri Loft (46 guests filed, 2/5), Antica Torre (38 filed, setup completed 21 Oct, now 3/5 with «test check-in» first missing), Casa Flora Taranto (23 filed, 4/5). Only 6 hosts have ever completed setup, so the referral banner could reach at most 6. In admin view the setup checklist is computed with the admin's own account (notification settings, onboarding row); no stray rows were written (the database refuses them).
+
 ### Rounds 86–88 — three audit findings, in order (Claude, from 16 December 2026)
 
 **Confirmed by Daniele on 16 December 2026** («Go ahead in your proposed order») after Claude's check of the three audit proposals against the code and production, with the proposed answers to every decision. Order: Round 86 `WBNB-U002` (test-only dependency), Round 87 `WBNB-Y011` (non-Latin guest names), Round 88 `WBNB-Y010` (referral e-mail retries). The private drafts are in the audit repository; the PLAN files here were written from the approved proposals.
@@ -2013,6 +2019,19 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 89 — Established hosts: short reminder, referral banner, admin view = host view**
+
+Daniele confirmed on 17 December 2026 («Go ahead with Round 89»). Specification: `PLAN_round89_established_hosts_admin_view.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — In-use reminder | implemented on `round89` — Claude | `lib/onboarding-readiness.js`: the test step counts as done for a property in use (a real guest filed, or setup completed once). `host-onboarding.js`: such a property gets one line «Da completare: … · Completa · Nascondi» (same hide state, the orange dot stays), nothing when nothing is missing; new properties keep the card. `onboarding-visibility` checks the line. |
+| 2 — Referral banner for established hosts | implemented on `round89` — Claude | `host-referral.js`: banner for established hosts (setup completed once, or a real guest filed on any own property); only the full setup card or the billing banner blocks it. `round84-host-referral-browser` fake made table-aware (it used to pass for every table); new cases fail on the old code. |
+| 3 — Admin view = host view | implemented on `round89` — Claude | New `api/_admin-host-view.js` (`host_view_state` on `/api/admin-host-health`, journalled as `impersonation_view`): the owner's access state, referral summary (read-only, no code created), established / in use, notification settings and devices (labels and dates only), login e-mail, onboarding row. Console in `?p=`: the setup checklist, referral card/gift/banner, subscription banner/card, notifications card and account e-mail card show the owner's data; host-only controls carry `data-admin-locked` and stay disabled also with «Abilita modifica»; no paywall over the admin view; nothing written with the admin's session. Also fixed: «this device» marked every device when the push endpoint is absent. Tests: new `round89-admin-host-view` (6, referral part = the host's own `referral_my_summary()` on the real migrations) and `round89-admin-view-browser` (5 runs); `onboarding-visibility`, `round84-host-referral-browser`, `round72-console-browser`, `account-email-change` updated from «hidden in admin view» to the new rule. |
+| 4 — Close | in-progress — Claude | Local `npm run test:all` **PASS 213 / FAIL 1 / SKIP 0** (named container-only `share-browser`). Next: CI, merge, deploy, live checks. |
+
+### Previous round — Round 88 (closed, 17 December 2026)
 
 **Round 88 — Referral reward e-mails retried until they arrive (audit WBNB-Y010)**
 

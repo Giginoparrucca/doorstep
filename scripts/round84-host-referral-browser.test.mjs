@@ -27,7 +27,11 @@ const summary = (banner = {}, extra = {}) => ({ code: 'AB3K7MPQ', disabled: fals
   banner: { dismissed_at: null, last_shown_at: null, autofiled_since_dismissal: false, ...banner }, ...extra });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
 let runs = 0;
-async function open(width, lang, { s = summary(), onboarded = true, filed = false, setup = '', billingVisible = false, url = 'https://app.example.invalid/host-console.html' } = {}) {
+const ADMIN_STATE = { referral: { code: 'OWNR2345', disabled: false, referrals: [{ first_name: 'Mario', status: 'requested', requested_at: '2026-12-12T09:00:00Z', qualified_at: null }], months_banked: 0, months_applied: 0, banner: { dismissed_at: null, last_shown_at: null, autofiled_since_dismissal: false } }, established: true };
+// The console's real admin-view helpers (Round 89).
+const consoleFn = name => { const i = source.indexOf('function ' + name + '('); assert.ok(i > 0, name); return source.slice(i, source.indexOf('\n}\n', i) + 2); };
+const adminHelpers = consoleFn('_isAdminView') + '\n' + consoleFn('adminLockControls') + '\nwindow.adminLockControls = adminLockControls;';
+async function open(width, lang, { s = summary(), onboarded = true, filed = false, setup = '', billingVisible = false, adminState = ADMIN_STATE, url = 'https://app.example.invalid/host-console.html' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://app.example.invalid' });
   const page = await ctx.newPage(); const errors = [];
@@ -37,7 +41,7 @@ async function open(width, lang, { s = summary(), onboarded = true, filed = fals
     <div class="content"><div id="hostBillingBanner" role="status" style="${billingVisible ? 'display:flex;' : 'display:none;'}">${billingVisible ? 'Prova gratuita: mancano 3 giorni' : ''}</div><div id="hostReferralBanner" role="status" style="display:none;"></div>
     <div class="panel active" id="panel-dashboard"><div id="onboardingHostContainer">${setup === 'card' ? '<div class="obx-card">Avvio struttura 2 di 5</div>' : setup === 'reminder' ? '<div class="obx-reminder">Da completare: Collega il calendario</div>' : ''}</div><div id="dashboardContent"><div style="max-width:920px;">Dashboard</div></div></div></div></div></body></html>` }));
   await page.goto(url);
-  await page.evaluate(([s, onboarded, filed]) => {
+  await page.evaluate(([s, onboarded, filed, adminState]) => {
     window.rpcs = [];
     window.showSection = async () => {};
     window.sb = {
@@ -47,7 +51,9 @@ async function open(width, lang, { s = summary(), onboarded = true, filed = fals
       from: table => { const rows = table === 'host_onboarding' ? (onboarded ? [{ completed_at: '2026-12-01T00:00:00Z' }] : []) : table === 'properties' ? [{ id: 'p1' }] : table === 'checkins' ? (filed ? [{ id: 'c1' }] : []) : [];
         const q = { select: () => q, eq: () => q, not: () => q, is: () => q, in: () => q, limit: async () => ({ data: rows, error: null }), then: r => r({ data: rows, error: null }) }; return q; },
     };
-  }, [s, onboarded, filed]);
+    window.loadAdminHostState = async () => (new URLSearchParams(location.search).get('p') ? adminState : null);
+  }, [s, onboarded, filed, adminState]);
+  await page.addScriptTag({ content: adminHelpers });
   await page.addScriptTag({ content: script });
   await page.evaluate(lang => HostReferral.refresh({ lang }), lang);
   return { page, ctx, errors };
@@ -100,10 +106,26 @@ try {
   assert.equal(shown, true, 'after 30 days and a new automatic filing');
   assert.ok(rpcs.some(r => r[0] === 'referral_banner' && r[1].p_action === 'shown'), 'records that it was shown again');
   assert.equal((await vis({ s: summary({ dismissed_at: old, last_shown_at: recent, autofiled_since_dismissal: true }) }))[0], false, 'at most once every 30 days');
-  // Admin «?p=» view: nothing at all, not even the summary call.
-  { const o = await open(1440, 'it', { url: 'https://app.example.invalid/host-console.html?p=11111111-1111-4111-8111-111111111111' });
-    assert.equal(await o.page.locator('#hostReferralCard, #hostReferralGift').count(), 0); assert.equal(await o.page.locator('#hostReferralBanner').isVisible(), false);
-    assert.deepEqual(await o.page.evaluate(() => rpcs), []); await o.ctx.close(); }
+  // Round 89 — admin «?p=» view: the OWNER's card, gift icon and banner (from the
+  // admin-only server read), host-only controls locked with the console's real
+  // lock; no host rpc at all (no summary for the admin's own account, no «shown»).
+  { const o = await open(1440, 'it', { url: 'https://app.example.invalid/host-console.html?p=11111111-1111-4111-8111-111111111111', onboarded: false, beforeScript: true });
+    const p = o.page;
+    assert.equal(await p.locator('#hostReferralCard').count(), 1); assert.equal(await p.locator('#hostReferralGift').count(), 1);
+    assert.equal(await p.locator('[data-referral-link]').inputValue(), 'https://app.example.invalid/invito.html?ref=OWNR2345');
+    assert.match(await p.locator('#hostReferralCard').innerText(), /Mario/);
+    assert.equal(await p.locator('#hostReferralBanner').isVisible(), true, 'the owner is established: the banner the host sees');
+    for (const q of ['[data-referral-copy]', '[data-referral-whatsapp]', '[data-referral-banner-close]']) {
+      assert.equal(await p.locator(q).getAttribute('data-admin-locked'), '', q + ' locked');
+    }
+    assert.equal(await p.locator('[data-referral-copy]').isDisabled(), true);
+    assert.equal(await p.locator('[data-referral-whatsapp]').getAttribute('href'), null, 'no WhatsApp link to follow');
+    assert.deepEqual(await p.evaluate(() => rpcs), [], 'no host rpc in the admin view');
+    await o.ctx.close(); }
+  // Admin view of a host who never opened the console: no link, a clear line, nothing created.
+  { const o = await open(390, 'it', { url: 'https://app.example.invalid/host-console.html?p=11111111-1111-4111-8111-111111111111', beforeScript: true, adminState: { referral: { code: null, disabled: false, referrals: [], months_banked: 0, months_applied: 0, banner: {} }, established: false } });
+    assert.match(await o.page.locator('[data-referral-no-code]').innerText(), /non ha ancora un link/);
+    assert.equal(await o.page.locator('#hostReferralBanner').isVisible(), false); assert.deepEqual(await o.page.evaluate(() => rpcs), []); await o.ctx.close(); }
   // Disabled code: no link, a clear line.
   { const o = await open(390, 'it', { s: summary({}, { disabled: true }) });
     assert.equal(await o.page.locator('[data-referral-link]').count(), 0); assert.match(await o.page.locator('#hostReferralCard').innerText(), /non è attivo/);

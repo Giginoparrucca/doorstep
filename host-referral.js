@@ -10,6 +10,9 @@
 //   (a one-line setup reminder does not block it); dismissible; shown again at
 //   most once every 30 days and only after a new automatically filed check-in
 //   since the dismissal.
+// • Admin view («?p=», Round 89): the same card, gift icon and banner with the
+//   OWNER's data (admin-only server read, window.loadAdminHostState); Copia,
+//   WhatsApp and closing the banner are locked; nothing is written or created.
 // Data: rpc referral_my_summary() / referral_banner(action) (own row only).
 // Before the launch the wording is «mesi gratuiti accumulati»: never «prova»,
 // countdowns or prices. Every value from the server is set with textContent.
@@ -28,7 +31,8 @@
       st_requested: 'Richiesta inviata', st_invited: 'Invitato', st_registered: 'Registrato', st_qualified: 'Attivo ✓', st_rejected: 'Non valido',
       gift: 'Invita un host', banner: '🎁 Invita un host: 2 mesi gratuiti a testa per ogni host che inizia a usare WelcomeBnB con il tuo link.',
       banner_open: 'Scopri come', banner_close: 'Chiudi', disabled: 'Il tuo link di invito non è attivo. Scrivici se pensi sia un errore.',
-      unavailable: 'Invito non disponibile in questo momento.'
+      unavailable: 'Invito non disponibile in questo momento.',
+      no_code: 'Questo host non ha ancora un link: si crea la prima volta che apre la console.'
     },
     en: {
       card_title: 'Invite a host, 2 free months each',
@@ -41,7 +45,8 @@
       st_requested: 'Request sent', st_invited: 'Invited', st_registered: 'Registered', st_qualified: 'Active ✓', st_rejected: 'Not valid',
       gift: 'Invite a host', banner: '🎁 Invite a host: 2 free months each for every host who starts using WelcomeBnB with your link.',
       banner_open: 'Find out how', banner_close: 'Close', disabled: 'Your invitation link is not active. Write to us if you think this is a mistake.',
-      unavailable: 'Invitations are not available right now.'
+      unavailable: 'Invitations are not available right now.',
+      no_code: 'This host has no link yet: it is created the first time they open the console.'
     }
   };
   var DAY = 86400000;
@@ -59,10 +64,15 @@
   function waUrl() { return 'https://wa.me/?text=' + encodeURIComponent(t('wa_text') + link()); }
 
   function load(force) {
-    if (isAdminView()) return Promise.resolve(null);
     if (summary && !force) return Promise.resolve(summary);
     if (loading) return loading;
     loading = (async function () {
+      if (isAdminView()) {
+        var st = null;
+        try { st = typeof W.loadAdminHostState === 'function' ? await W.loadAdminHostState() : null; } catch (_) {}
+        summary = st && st.referral || null; established = !!(st && st.established);
+        loading = null; return summary;
+      }
       try {
         var r = await W.sb.rpc('referral_my_summary');
         if (r.error) throw r.error;
@@ -91,7 +101,7 @@
 
   function renderCard() {
     var host = document.getElementById('dashboardContent');
-    if (!host || isAdminView()) return;
+    if (!host) return;
     var old = document.getElementById('hostReferralCard'); if (old) old.remove();
     var card = el('section', { id: 'hostReferralCard', class: 'card', 'data-referral-card': true, style: 'margin-top:18px;max-width:920px;box-sizing:border-box;padding:18px 20px;border:1px solid rgba(0,91,255,0.18);border-radius:12px;background:#fff;max-width:100%;overflow-wrap:anywhere;' });
     card.appendChild(el('h3', { style: "margin:0 0 6px;font-family:'Playfair Display',serif;font-weight:500;font-size:1.1rem;" }, '🎁 ' + t('card_title')));
@@ -100,6 +110,9 @@
     card.appendChild(el('p', { 'data-referral-rule': true, style: 'margin:0 0 12px;font-size:0.8rem;color:var(--ink-soft);' }, t('rule')));
     if (summary.disabled) {
       card.appendChild(el('p', { style: 'margin:0;color:#B42318;font-size:0.85rem;' }, t('disabled')));
+    } else if (!summary.code) {
+      // Admin view only: the code is created the first time the host opens the console.
+      card.appendChild(el('p', { 'data-referral-no-code': true, style: 'margin:0;color:var(--ink-soft);font-size:0.85rem;' }, t('no_code')));
     } else {
       card.appendChild(el('div', { style: 'font-size:0.75rem;font-weight:600;margin-bottom:4px;' }, t('your_link')));
       var row = el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;' });
@@ -130,11 +143,14 @@
     });
     card.appendChild(list);
     host.appendChild(card);
+    if (isAdminView() && typeof W.adminLockControls === 'function') {
+      ['[data-referral-copy]', '[data-referral-whatsapp]'].forEach(function (q) { var n = card.querySelector(q); if (n) W.adminLockControls(n); });
+    }
   }
 
   function renderGift() {
     var bar = document.getElementById('headerActions');
-    if (!bar || isAdminView()) return;
+    if (!bar) return;
     var b = document.getElementById('hostReferralGift');
     if (!b) {
       b = el('button', { type: 'button', id: 'hostReferralGift', 'data-referral-gift': true, style: 'width:36px;height:36px;border-radius:50%;border:1px solid var(--border,#d9e1ee);background:#fff;cursor:pointer;font-size:1.05rem;line-height:1;flex:0 0 auto;' }, '🎁');
@@ -154,7 +170,7 @@
 
   // Banner decision: pure, exported for the tests.
   function bannerDecision(s, ctx, now) {
-    if (!s || s.disabled || ctx.adminView) return false;
+    if (!s || s.disabled) return false;
     if (!ctx.established) return false;
     if (ctx.billingBannerVisible || ctx.setupCardVisible) return false;
     var b = s.banner || {};
@@ -169,7 +185,7 @@
     if (!slot) return;
     // Only the full setup card blocks the banner; the one-line reminder does not.
     var setupCard = document.querySelector('#onboardingHostContainer .obx-card');
-    var context = Object.assign({ adminView: isAdminView(), established: established, billingBannerVisible: visible('hostBillingBanner'), setupCardVisible: !!(setupCard && setupCard.offsetParent !== null) || visible('onboardingBanner') }, ctx || {});
+    var context = Object.assign({ established: established, billingBannerVisible: visible('hostBillingBanner'), setupCardVisible: !!(setupCard && setupCard.offsetParent !== null) || visible('onboardingBanner') }, ctx || {});
     var show = bannerDecision(summary, context, Date.now());
     slot.replaceChildren();
     if (!show) { slot.style.display = 'none'; return; }
@@ -184,13 +200,13 @@
       if (summary) { summary.banner = Object.assign({}, summary.banner, { dismissed_at: new Date().toISOString(), autofiled_since_dismissal: false }); }
     });
     slot.appendChild(open); slot.appendChild(close);
+    if (isAdminView()) { if (typeof W.adminLockControls === 'function') W.adminLockControls(close); return; } // shown, never recorded or closed
     if (summary.banner && summary.banner.dismissed_at) { try { await W.sb.rpc('referral_banner', { p_action: 'shown' }); } catch (_) {} }
   }
 
   async function refresh(opts) {
     opts = opts || {};
     if (opts.lang) lang = opts.lang === 'en' ? 'en' : 'it';
-    if (isAdminView()) return;
     renderGift();
     await load(opts.force);
     if (opts.card !== false) renderCard();

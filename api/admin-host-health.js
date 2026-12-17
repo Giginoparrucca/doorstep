@@ -24,6 +24,7 @@ import { sendHostEmail, hostAccountEmail } from './_notify-host.js';
 import { handleAiModelsAction } from './_ai-events.js';
 import { handleTurismaticaAction } from './_turismatica-reminder.js';
 import { handleReferralsAction } from './_admin-referrals.js';
+import { buildHostViewState } from './_admin-host-view.js';
 
 const require = createRequire(import.meta.url);
 const HostHealth = require('../lib/host-health.js');
@@ -186,6 +187,26 @@ function referralsDeps(deps = {}) {
       return r.json();
     },
     getAll: path => sbGetAll(path, deps),
+  };
+}
+// Round 89 — the owner's state for «Vista come host» (service role, read-only).
+function hostViewDeps(deps = {}) {
+  if (deps.hostView) return deps.hostView;
+  const f = deps.fetch || globalThis.fetch;
+  return {
+    get: path => sbGet(path, deps),
+    rpc: async (fn, args) => {
+      const r = await f(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...supabaseAuthHeaders(SERVICE_KEY), 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(args), signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(`rpc ${fn} ${r.status}`);
+      return r.json();
+    },
+    authUser: async id => {
+      const r = await f(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(id)}`, { headers: { ...supabaseAuthHeaders(SERVICE_KEY) }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      const u = await r.json();
+      return { email: u && u.email || null, new_email: u && u.new_email || null };
+    },
   };
 }
 function contactsDeps(deps = {}) {
@@ -385,6 +406,14 @@ export default async function handler(req, res, deps = {}) {
       catch (e) { if (write) await audit.after({ ...ev, outcome: 'error' }); throw e; }
       const a = out.audit || {};
       await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, ...(a.rows !== undefined ? { rows: a.rows } : {}), ...(a.voided !== undefined ? { voided: a.voided, applied_kept: a.applied_kept } : {}), ...(a.previous_status ? { previous_status: a.previous_status } : {}) } });
+      return res.status(out.status).json(out.body);
+    }
+    // Round 89 — «Vista come host»: the owner's own state, read-only, journalled.
+    if (action === 'host_view_state') {
+      const pid = String(req.body?.property_id || '');
+      const ev = { ...who, action: 'impersonation_view', targetTable: 'properties', targetId: /^[0-9a-f-]{36}$/i.test(pid) ? pid : null };
+      const out = await buildHostViewState(req.body || {}, hostViewDeps(deps));
+      await audit.after({ ...ev, outcome: outcomeOf(out.status), metadata: { status: out.status, view: 'host_state' } });
       return res.status(out.status).json(out.body);
     }
     if (action === 'users_overview') {

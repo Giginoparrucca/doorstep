@@ -5868,6 +5868,7 @@ async function showPanel(id, btn) {
   if (id === 'settings' && typeof renderHostTermsSettings === 'function') renderHostTermsSettings();
   if (id === 'settings' && typeof renderAccountEmailCard === 'function') renderAccountEmailCard();
   if (id === 'settings' && typeof renderHostBillingSettings === 'function') renderHostBillingSettings();
+  if (id === 'settings' && _isAdminView()) adminLockControls(document.getElementById('hostBillingSettingsCard')); // Round 89
   if (id === 'calendar') renderCalendarPanel(); // Round 40 T5
   // Round 43 — "Come funziona" pill next to the panel title. Uses a
   // lightweight loader pill until host-guides.js is lazy-loaded on
@@ -13932,10 +13933,59 @@ function _isAdminView() {
   catch (_) { return null; }
 }
 
+// Round 89 — «Vista come host» shows what the host sees. The host-only cards
+// (subscription, referral, notifications, account e-mail, setup) normally read
+// with the host's own session; in the admin view their data comes from one
+// admin-only, journalled server read of the OWNER's state (null elsewhere).
+let _adminHostStateP = null, _adminHostStateFor = null;
+function loadAdminHostState() {
+  const pid = _isAdminView();
+  if (!pid) return Promise.resolve(null);
+  if (_adminHostStateFor === pid && _adminHostStateP) return _adminHostStateP;
+  _adminHostStateFor = pid;
+  _adminHostStateP = (async () => {
+    try {
+      const token = (await sb.auth.getSession()).data?.session?.access_token;
+      if (!token) return null;
+      const r = await fetch('/api/admin-host-health', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ action: 'host_view_state', property_id: pid }) });
+      return r.ok ? await r.json() : null;
+    } catch (_) { return null; }
+  })();
+  return _adminHostStateP;
+}
+window.loadAdminHostState = loadAdminHostState;
+// Host-only controls stay locked in the admin view, also with «Abilita modifica».
+function adminLockControls(root) {
+  if (!root || !_isAdminView()) return;
+  const nodes = root.matches && root.matches('button, input, select, textarea, a') ? [root] : [];
+  nodes.push(...root.querySelectorAll('button, input, select, textarea, a'));
+  for (const n of nodes) {
+    n.setAttribute('data-admin-locked', '');
+    if (n.tagName === 'A') { n.setAttribute('aria-disabled', 'true'); n.setAttribute('tabindex', '-1'); n.removeAttribute('href'); }
+    else n.disabled = true;
+    n.style.opacity = '0.6'; n.style.pointerEvents = 'none';
+  }
+}
+window.adminLockControls = adminLockControls;
+
 async function initNotifCard() {
-  if (_isAdminView()) return;
   const card = document.getElementById('notifCard');
   if (!card) return;
+  if (_isAdminView()) {
+    // Round 89: the owner's settings and devices (labels and dates only), locked.
+    const st = await loadAdminHostState();
+    if (!st || !st.notifications) return;
+    const settings = st.notifications.settings || _notifDefaults();
+    const subs = Array.isArray(st.notifications.devices) ? st.notifications.devices : [];
+    _notifState = { uid: st.owner_id, settings, subs, swRegistered: false, adminView: true };
+    window._notifHasLocalSub = false;
+    card.style.display = 'block';
+    card.open = !(settings.push_enabled && subs.length > 0 || settings.telegram_enabled || settings.email_mode !== 'off');
+    renderNotifCard();
+    adminLockControls(card);
+    return;
+  }
   try {
     const uid = await _notifCurrentUid();
     if (!uid) return;
@@ -14062,7 +14112,7 @@ function renderNotifCard() {
   const subsList = subs.length === 0
     ? `<div style="font-size:0.78rem;color:var(--ink-soft);">${it ? 'Nessun dispositivo collegato.' : 'No devices linked yet.'}</div>`
     : `<ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;">${subs.map(sub => {
-        const isCurrent = sub.endpoint === _notifState.currentEndpoint;
+        const isCurrent = !!sub.endpoint && sub.endpoint === _notifState.currentEndpoint;
         return `<li style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:${isCurrent ? 'rgba(0,91,255,0.05)' : 'var(--cream-2)'};border-radius:6px;">
           <span style="flex:1;font-size:0.82rem;">${_notifEsc(sub.device_label || 'device')}${isCurrent ? ` <span style="font-size:0.7rem;color:var(--warm);">· ${it ? 'questo' : 'this'}</span>` : ''}</span>
           <button class="btn btn-secondary btn-sm" onclick="notifRemoveSub('${sub.id}', ${isCurrent ? 'true' : 'false'})">${it ? 'Rimuovi' : 'Remove'}</button>
@@ -14132,6 +14182,8 @@ function renderNotifCard() {
         <span id="notifTestResult" style="font-size:0.78rem;color:var(--ink-soft);"></span>
       </section>
     </div>`;
+  // Round 89: in the admin view every control stays locked after a repaint.
+  if (_notifState && _notifState.adminView) adminLockControls(document.getElementById('notifCard'));
 }
 
 async function notifSaveField(field, value) {
@@ -16557,15 +16609,21 @@ function toggleLostEmailHelp(targetId) {
 async function renderAccountEmailCard() {
   const card = document.getElementById('hostAccountEmailCard');
   if (!card) return;
-  if (typeof _isAdminView === 'function' && _isAdminView()) { card.style.display = 'none'; return; }
   let u = null;
-  try { const r = await sb.auth.getUser(); u = r && r.data && r.data.user || null; } catch (_) {}
+  if (typeof _isAdminView === 'function' && _isAdminView()) {
+    // Round 89: the owner's login e-mail (and a pending change), locked.
+    const st = await loadAdminHostState();
+    u = st && st.account ? { email: st.account.email, new_email: st.account.new_email } : null;
+  } else {
+    try { const r = await sb.auth.getUser(); u = r && r.data && r.data.user || null; } catch (_) {}
+  }
   if (!u) { card.style.display = 'none'; return; }
   card.style.display = '';
   card.querySelector('[data-acct-current]').textContent = h('acct_email_current').replace('{email}', u.email || '');
   const pend = card.querySelector('[data-acct-pending]');
   pend.textContent = u.new_email ? h('acct_email_pending').replace('{email}', u.new_email) : '';
   pend.style.display = u.new_email ? '' : 'none';
+  if (typeof _isAdminView === 'function' && _isAdminView()) adminLockControls(card);
 }
 async function requestEmailChange() {
   const card = document.getElementById('hostAccountEmailCard');
@@ -16902,13 +16960,22 @@ function _billingLastDay(endIso) {
 function _billingPrice(a) { const p = Number(a && a.price_eur || 60); return p.toLocaleString(hostLang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 2 }); }
 async function initHostBilling() {
   try {
-    if (typeof _isAdminView !== 'function' || _isAdminView()) return;
-    const { data, error } = await sb.rpc('host_access_state');
+    if (typeof _isAdminView !== 'function') return;
+    let data = null, error = null;
+    if (_isAdminView()) { const st = await loadAdminHostState(); data = st && st.access; } // Round 89: the owner's state
+    else ({ data, error } = await sb.rpc('host_access_state'));
     if (error || !data) return; // unknown: show nothing (server still enforces)
     _hostAccess = data;
     // WhatsApp link comes from the server (configured number, never hard-coded here).
     if (_hostTermsStatus && _hostTermsStatus.support_whatsapp_url) _hostAccess.support_whatsapp_url = _hostTermsStatus.support_whatsapp_url;
   } catch (_) { return; }
+  if (_isAdminView()) {
+    // Round 89: the admin sees the host's banner and subscription card, locked;
+    // never the paywall (it would cover the admin view itself).
+    renderHostBillingBanner(); renderHostBillingSettings();
+    adminLockControls(document.getElementById('hostBillingBanner')); adminLockControls(document.getElementById('hostBillingSettingsCard'));
+    return;
+  }
   _applyBillingReadOnly();
   renderHostBillingBanner();
   renderHostBillingSettings();
@@ -17066,8 +17133,9 @@ async function init() {
     if (!await ensureHostTerms()) { document.getElementById('loginOverlay')?.classList.remove('hidden'); return; }
     _hostTermsOwnConsole = true; _termsRecheckAt = Date.now(); // the open console keeps checking (recheckHostTerms)
   }
-  // Round 72 — trial/grace/read-only UI (after the terms window, never in ?p=).
-  if (!adminPropId && typeof initHostBilling === 'function') initHostBilling();
+  // Round 72 — trial/grace/read-only UI (after the terms window). Round 89: in
+  // ?p= the owner's banner and subscription card are shown, locked, no paywall.
+  if (typeof initHostBilling === 'function') initHostBilling();
 
   // 1. Load the FULL list of properties this user owns (Round 21 multi-property)
   try {
@@ -17252,6 +17320,7 @@ function setConsoleReadOnly(ro) {
   const main = document.querySelector('.main');
   if (main) {
     main.querySelectorAll('input, textarea, select, button').forEach(elm => {
+      if (!ro && elm.hasAttribute('data-admin-locked')) return; // Round 89: host-only, never unlocked
       elm.disabled = ro;
       elm.style.opacity = ro ? '0.6' : '';
       elm.style.pointerEvents = ro ? 'none' : '';

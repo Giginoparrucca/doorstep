@@ -61,7 +61,16 @@
     if (!property || !property.id) return null;
     var sb = W.sb;
     var userId = null;
-    try { var u = await sb.auth.getUser(); userId = u && u.data && u.data.user && u.data.user.id || null; } catch (_) {}
+    // Round 89: in the admin view («?p=») the checklist is the OWNER's — their
+    // onboarding row and notification settings, from the admin-only server read.
+    var adminState = null;
+    if (_adminView()) {
+      adminState = typeof W.loadAdminHostState === 'function' ? await W.loadAdminHostState() : null;
+      if (!adminState || adminState.property_id !== property.id) return null;
+      userId = adminState.owner_id;
+    } else {
+      try { var u = await sb.auth.getUser(); userId = u && u.data && u.data.user && u.data.user.id || null; } catch (_) {}
+    }
     if (!userId) return null;
 
     // Alloggiati creds (indirect via existing endpoint OR direct table
@@ -85,16 +94,20 @@
     } catch (_) { /* non-fatal */ }
 
     var notificationSettings = null;
-    try {
-      var ns = await sb.from('host_notification_settings').select('push_enabled,telegram_enabled,email_mode').eq('host_id', userId).maybeSingle();
-      if (ns && ns.data) notificationSettings = ns.data;
-    } catch (_) {}
-
     var ob = null;
-    try {
-      var obq = await sb.from('host_onboarding').select('*').eq('user_id', userId).eq('property_id', property.id).maybeSingle();
-      if (obq && obq.data) ob = obq.data;
-    } catch (_) {}
+    if (adminState) {
+      notificationSettings = adminState.notifications && adminState.notifications.settings || null;
+      ob = adminState.onboarding || null;
+    } else {
+      try {
+        var ns = await sb.from('host_notification_settings').select('push_enabled,telegram_enabled,email_mode').eq('host_id', userId).maybeSingle();
+        if (ns && ns.data) notificationSettings = ns.data;
+      } catch (_) {}
+      try {
+        var obq = await sb.from('host_onboarding').select('*').eq('user_id', userId).eq('property_id', property.id).maybeSingle();
+        if (obq && obq.data) ob = obq.data;
+      } catch (_) {}
+    }
 
     testBooking = null;
     var tq = await sb.from('ota_reservations').select('booking_code').eq('property_id', property.id).eq('is_test', true).contains('raw', { onboarding_test: true }).is('deleted_at', null).gte('created_at', new Date(Date.now()-86400000).toISOString()).limit(1);
@@ -103,8 +116,8 @@
     var hasTestCheckin = !!(ob && ob.test_checkin_done_at);
 
     // Round 89: in use = setup completed once, or a real guest sent to the police.
-    var inUse = !!(ob && ob.completed_at);
-    if (!inUse) {
+    var inUse = adminState ? !!adminState.in_use : !!(ob && ob.completed_at);
+    if (!inUse && !adminState) {
       try {
         var fq = await sb.from('checkins').select('id').eq('property_id', property.id).eq('is_test', false)
           .is('deleted_at', null).eq('alloggiati_status', 'filed').limit(1);
@@ -468,7 +481,9 @@
   }
 
   // ── mount into the dashboard panel ──────────────────────────────────
+  function _adminView() { try { return !!new URLSearchParams(W.location.search).get('p'); } catch (_) { return false; } }
   async function _upsertFirstSeen(userId, propId) {
+    if (_adminView()) return; // Round 89: the admin view never writes the host's setup state
     try {
       await W.sb.from('host_onboarding').upsert(
         { user_id: userId, property_id: propId, first_seen_at: new Date().toISOString() },
@@ -477,6 +492,7 @@
     } catch (_) {}
   }
   async function _markCompleted(userId, propId) {
+    if (_adminView()) return;
     try {
       await W.sb.from('host_onboarding').update({ completed_at: new Date().toISOString() })
         .eq('user_id', userId).eq('property_id', propId).is('completed_at', null);
@@ -568,6 +584,10 @@
     if (expandBtn) expandBtn.onclick = function () { return saveVisibility(expandBtn, null); };
     var dismissBtn = holder.querySelector('.obx-dismiss');
     if (dismissBtn) dismissBtn.onclick = function () { return saveVisibility(dismissBtn, new Date().toISOString()); };
+    // Round 89: in the admin view the host's setup decisions are shown, never changed.
+    if (_adminView() && typeof W.adminLockControls === 'function') {
+      Array.prototype.forEach.call(holder.querySelectorAll('.obx-dismiss,.obx-expand,.obx-choice,.obx-test-start,.obx-test-delete'), function (b) { W.adminLockControls(b); });
+    }
 
     // Side effects: upsert first_seen_at the first time we see this
     // (host, property), and set completed_at the first time ready flips.

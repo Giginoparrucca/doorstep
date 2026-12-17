@@ -48,6 +48,17 @@ console.log('PASS ready property removes the entire checklist automatically, inc
 const readyProperty={...w.propertyData};
 activeTestBooking={booking_code:'WB-TEST1234'};await w.HostOnboarding.renderChecklist();assert.ok(document.querySelector('#onboardingHostContainer > .obx-test-delete'));assert.equal(document.querySelectorAll('#onboardingHostContainer .obx-step').length,0);activeTestBooking=null;await w.HostOnboarding.renderChecklist();assert.equal(document.getElementById('onboardingHostContainer').innerHTML,'');
 console.log('PASS active test cleanup remains separate from completed-step controls');
+// Round 89: setup was completed above, so the property is «in use»: a regression
+// shows one reminder line (no card, no test step), hidden with «Nascondi».
+assert.ok(ob.completed_at,'completion recorded');
+w.propertyData={...readyProperty,ical_feeds:[]};await w.HostOnboarding.renderChecklist();
+{const holder=document.getElementById('onboardingHostContainer');
+ assert.equal(holder.querySelectorAll('.obx-card,.obx-step').length,0,'no setup card');
+ assert.ok(holder.querySelector('.obx-reminder'));assert.match(holder.textContent,/Da completare: .*Collega il calendario/);
+ assert.doesNotMatch(holder.textContent,/Prova come ospite/,'test step not listed');
+ assert.equal(holder.querySelector('.obx-reminder-cta').getAttribute('data-focus'),'ical_feeds');}
+console.log('PASS Round 89: a property that completed setup shows one reminder line, not the card');
+delete ob.completed_at;
 w.propertyData={...readyProperty,ical_feeds:[]};await w.HostOnboarding.renderChecklist();
 const autoContent=document.querySelector('#onboardingHostContainer [data-step="content"]').innerHTML;
 assert.equal(document.querySelectorAll('#onboardingHostContainer .obx-done button').length,0);

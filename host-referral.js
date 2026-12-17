@@ -4,11 +4,12 @@
 // • Dashboard card (#hostReferralCard, appended to #dashboardContent): personal
 //   link, Copia, WhatsApp, each referral (first name + status), months earned.
 // • Gift icon in the header of every page (#hostReferralGift) → opens the card.
-// • Banner (#hostReferralBanner) with the rules: only after onboarding is
-//   complete; never together with the billing or onboarding banner (priority
-//   billing > onboarding > referral); dismissible; shown again at most once
-//   every 30 days and only after a new automatically filed check-in since the
-//   dismissal; never in the admin «?p=» view.
+// • Banner (#hostReferralBanner) with the rules: only for an established host
+//   (Round 89: setup completed once on any property, or a real guest sent to
+//   the police); never together with the billing banner or the full setup card
+//   (a one-line setup reminder does not block it); dismissible; shown again at
+//   most once every 30 days and only after a new automatically filed check-in
+//   since the dismissal.
 // Data: rpc referral_my_summary() / referral_banner(action) (own row only).
 // Before the launch the wording is «mesi gratuiti accumulati»: never «prova»,
 // countdowns or prices. Every value from the server is set with textContent.
@@ -44,7 +45,7 @@
     }
   };
   var DAY = 86400000;
-  var summary = null, loading = null, lang = 'it', onboardingComplete = false;
+  var summary = null, loading = null, lang = 'it', established = false;
   function t(k) { return (T[lang] || T.it)[k] || T.it[k] || k; }
   function el(tag, attrs, text) {
     var e = document.createElement(tag);
@@ -66,13 +67,22 @@
         var r = await W.sb.rpc('referral_my_summary');
         if (r.error) throw r.error;
         summary = r.data || null;
-        // Banner rule: only once onboarding is complete (any own property).
+        // Banner rule (Round 89): an established host — setup completed once on
+        // any own property, or a real guest of theirs sent to the police.
         try {
           var sess = await W.sb.auth.getSession();
           var uid = sess && sess.data && sess.data.session && sess.data.session.user && sess.data.session.user.id;
           var ob = uid ? await W.sb.from('host_onboarding').select('completed_at').eq('user_id', uid).not('completed_at', 'is', null).limit(1) : null;
-          onboardingComplete = !!(ob && !ob.error && Array.isArray(ob.data) && ob.data.length);
-        } catch (_) { onboardingComplete = false; }
+          established = !!(ob && !ob.error && Array.isArray(ob.data) && ob.data.length);
+          if (!established && uid) {
+            var props = await W.sb.from('properties').select('id').eq('owner_id', uid).is('deleted_at', null);
+            var ids = props && !props.error && Array.isArray(props.data) ? props.data.map(function (p) { return p.id; }) : [];
+            if (ids.length) {
+              var fq = await W.sb.from('checkins').select('id').in('property_id', ids).eq('is_test', false).is('deleted_at', null).eq('alloggiati_status', 'filed').limit(1);
+              established = !!(fq && !fq.error && Array.isArray(fq.data) && fq.data.length);
+            }
+          }
+        } catch (_) { established = false; }
       } catch (_) { summary = null; }
       loading = null; return summary;
     })();
@@ -145,8 +155,8 @@
   // Banner decision: pure, exported for the tests.
   function bannerDecision(s, ctx, now) {
     if (!s || s.disabled || ctx.adminView) return false;
-    if (!ctx.onboardingComplete) return false;
-    if (ctx.billingBannerVisible || ctx.onboardingBannerVisible) return false;
+    if (!ctx.established) return false;
+    if (ctx.billingBannerVisible || ctx.setupCardVisible) return false;
     var b = s.banner || {};
     if (!b.dismissed_at) return true;
     if (!b.autofiled_since_dismissal) return false;
@@ -157,7 +167,9 @@
   async function renderBanner(ctx) {
     var slot = document.getElementById('hostReferralBanner');
     if (!slot) return;
-    var context = Object.assign({ adminView: isAdminView(), onboardingComplete: onboardingComplete, billingBannerVisible: visible('hostBillingBanner'), onboardingBannerVisible: visible('onboardingHostContainer') || visible('onboardingBanner') }, ctx || {});
+    // Only the full setup card blocks the banner; the one-line reminder does not.
+    var setupCard = document.querySelector('#onboardingHostContainer .obx-card');
+    var context = Object.assign({ adminView: isAdminView(), established: established, billingBannerVisible: visible('hostBillingBanner'), setupCardVisible: !!(setupCard && setupCard.offsetParent !== null) || visible('onboardingBanner') }, ctx || {});
     var show = bannerDecision(summary, context, Date.now());
     slot.replaceChildren();
     if (!show) { slot.style.display = 'none'; return; }

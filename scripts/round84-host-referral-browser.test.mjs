@@ -27,7 +27,7 @@ const summary = (banner = {}, extra = {}) => ({ code: 'AB3K7MPQ', disabled: fals
   banner: { dismissed_at: null, last_shown_at: null, autofiled_since_dismissal: false, ...banner }, ...extra });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
 let runs = 0;
-async function open(width, lang, { s = summary(), onboarded = true, billingVisible = false, url = 'https://app.example.invalid/host-console.html' } = {}) {
+async function open(width, lang, { s = summary(), onboarded = true, filed = false, setup = '', billingVisible = false, url = 'https://app.example.invalid/host-console.html' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://app.example.invalid' });
   const page = await ctx.newPage(); const errors = [];
@@ -35,17 +35,19 @@ async function open(width, lang, { s = summary(), onboarded = true, billingVisib
   await page.route('**/*', r => r.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}</style></head><body>
     <div class="main"><div class="main-header"><div style="flex:1;min-width:0;"><div class="main-title">Oggi</div></div><div class="header-actions" id="headerActions"><div class="lang-toggle">IT EN</div></div></div>
     <div class="content"><div id="hostBillingBanner" role="status" style="${billingVisible ? 'display:flex;' : 'display:none;'}">${billingVisible ? 'Prova gratuita: mancano 3 giorni' : ''}</div><div id="hostReferralBanner" role="status" style="display:none;"></div>
-    <div class="panel active" id="panel-dashboard"><div id="dashboardContent"><div style="max-width:920px;">Dashboard</div></div></div></div></div></body></html>` }));
+    <div class="panel active" id="panel-dashboard"><div id="onboardingHostContainer">${setup === 'card' ? '<div class="obx-card">Avvio struttura 2 di 5</div>' : setup === 'reminder' ? '<div class="obx-reminder">Da completare: Collega il calendario</div>' : ''}</div><div id="dashboardContent"><div style="max-width:920px;">Dashboard</div></div></div></div></div></body></html>` }));
   await page.goto(url);
-  await page.evaluate(([s, onboarded]) => {
+  await page.evaluate(([s, onboarded, filed]) => {
     window.rpcs = [];
     window.showSection = async () => {};
     window.sb = {
       rpc: async (fn, args) => { rpcs.push([fn, args || null]); return fn === 'referral_my_summary' ? { data: s, error: null } : { data: { ok: true }, error: null }; },
       auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-      from: () => { const q = { select: () => q, eq: () => q, not: () => q, limit: async () => ({ data: onboarded ? [{ completed_at: '2026-12-01T00:00:00Z' }] : [], error: null }) }; return q; },
+      // Round 89: table-aware — setup completed (host_onboarding) or a real guest filed (checkins).
+      from: table => { const rows = table === 'host_onboarding' ? (onboarded ? [{ completed_at: '2026-12-01T00:00:00Z' }] : []) : table === 'properties' ? [{ id: 'p1' }] : table === 'checkins' ? (filed ? [{ id: 'c1' }] : []) : [];
+        const q = { select: () => q, eq: () => q, not: () => q, is: () => q, in: () => q, limit: async () => ({ data: rows, error: null }), then: r => r({ data: rows, error: null }) }; return q; },
     };
-  }, [s, onboarded]);
+  }, [s, onboarded, filed]);
   await page.addScriptTag({ content: script });
   await page.evaluate(lang => HostReferral.refresh({ lang }), lang);
   return { page, ctx, errors };
@@ -85,7 +87,11 @@ try {
   }
   // Banner rules.
   const vis = async opts => { const o = await open(390, 'it', opts); const v = await o.page.locator('#hostReferralBanner').isVisible(); const r = await o.page.evaluate(() => rpcs); await o.ctx.close(); return [v, r]; };
-  assert.equal((await vis({ onboarded: false }))[0], false, 'hidden during onboarding');
+  assert.equal((await vis({ onboarded: false }))[0], false, 'hidden for a host not yet established');
+  // Round 89: established by a real guest sent to the police, even without completed setup.
+  assert.equal((await vis({ onboarded: false, filed: true }))[0], true, 'shown to a host with a filed guest');
+  assert.equal((await vis({ onboarded: false, filed: true, setup: 'reminder' }))[0], true, 'the one-line setup reminder does not block it');
+  assert.equal((await vis({ onboarded: false, filed: true, setup: 'card' }))[0], false, 'the full setup card blocks it');
   assert.equal((await vis({ billingVisible: true }))[0], false, 'never with the billing banner');
   const old = new Date(NOW - 31 * DAY).toISOString(), recent = new Date(NOW - 5 * DAY).toISOString();
   assert.equal((await vis({ s: summary({ dismissed_at: old, autofiled_since_dismissal: false }) }))[0], false, '30 days but no new automatic filing');

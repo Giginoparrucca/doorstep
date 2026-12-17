@@ -102,6 +102,16 @@
     testBooking = tq.data && tq.data[0] || null;
     var hasTestCheckin = !!(ob && ob.test_checkin_done_at);
 
+    // Round 89: in use = setup completed once, or a real guest sent to the police.
+    var inUse = !!(ob && ob.completed_at);
+    if (!inUse) {
+      try {
+        var fq = await sb.from('checkins').select('id').eq('property_id', property.id).eq('is_test', false)
+          .is('deleted_at', null).eq('alloggiati_status', 'filed').limit(1);
+        inUse = !!(fq && !fq.error && Array.isArray(fq.data) && fq.data.length);
+      } catch (_) {}
+    }
+
     // Round 78: steps with photos count as check-in instructions.
     var entryStepsCount = 0;
     try {
@@ -116,6 +126,7 @@
       alloggiatiCreds: alloggiatiCreds,
       notificationSettings: notificationSettings,
       hasTestCheckin: hasTestCheckin,
+      inUse: inUse,
       onboardingState: ob || { skips: {} },
       regionCompliance: _resolveRegion(property),
     };
@@ -189,6 +200,21 @@
     if (readiness.ready) return testBooking
       ? '<button class="obx-test-delete obx-help" type="button">' + esc(hk('obx_test_delete')) + '</button>'
       : '';
+    // Round 89: a property in use gets one line with what is still missing
+    // (the test check-in already counts as done), not the setup card.
+    if (readiness.inUse) {
+      if (dismissed) return '';
+      var todo = readiness.steps.filter(function (s) { return !s.done; });
+      if (!todo.length) return '';
+      var first = todo[0], ui = STEP_UI[first.id] || { ctaSection: 'prop' };
+      return '' +
+        '<div class="obx-reminder" role="status">' +
+        '  <span class="obx-reminder-text">' + esc(it() ? 'Da completare: ' : 'Still to do: ') +
+        todo.map(function (s) { return esc(_stepTitle(s.id)); }).join(' · ') + '</span>' +
+        '  <button class="obx-cta obx-reminder-cta" type="button" data-section="' + esc(ui.ctaSection) + '" data-focus="' + esc(first.missing[0] || '') + '">' + esc(_stepCta(first.id)) + '</button>' +
+        '  <button class="obx-dismiss" type="button">' + esc(hk('obx_hide', it() ? 'Nascondi' : 'Hide')) + '</button>' +
+        '</div>';
+    }
     if (dismissed && !testBooking) {
       // Collapsed badge version
       return '' +
@@ -562,6 +588,8 @@
       '.obx-head-title{font-weight:600;font-size:0.98rem;flex:1}',
       '.obx-progress-text{font-size:0.78rem;color:#4b5563}',
       '.obx-dismiss{border:0;background:transparent;color:#6b7280;font-size:0.78rem;cursor:pointer;padding:4px 8px}',
+      '.obx-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;font-size:0.85rem;color:#78350f;max-width:100%;box-sizing:border-box}',
+      '.obx-reminder-text{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}',
       '.obx-dismiss:hover{color:#111827}',
       '.obx-choice{font:inherit;font-size:0.72rem;background:transparent;border:0;color:#4b5563;cursor:pointer;text-decoration:underline;padding:2px 0}',
       '.obx-collapsed-badge{display:inline-flex;gap:8px;align-items:center;background:#f3f4f6;padding:8px 12px;border-radius:10px}',

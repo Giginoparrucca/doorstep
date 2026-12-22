@@ -13,6 +13,7 @@ Newest entries at the top of each section.
 
 - **Cause:** `scripts/round88-referral-notifications.test.mjs` (Round 88) drove the sender with a fixed clock, 20 Dec 2026, while the database stamps queued e-mails with its real time. From 21 Dec the queued rows were «in the future» for the test clock, so the retry check failed («six tries»). Test only: production uses the database clock. Every new pull request would have failed CI.
 - **Fix:** the test clock starts one minute after the real time; every later point is an offset from it (10 min, 1/2/5 days, 45 days). No fixed date is left in the file. Passes three runs in a row. Local `npm run test:all` **PASS 213 / FAIL 1 / SKIP 0** (named container-only `share-browser`); no other test fails on today's date.
+- **Shipped:** CI `regression` **PASS 214 / FAIL 0 / SKIP 0**; PR #395 merged. Test-only change (no served file, no deployment effect). Still open from the same audit, for a Round each: `WBNB-Y012` (an interrupted automatic send can leave guests reserved when no other guest is due) and `WBNB-Y013` (Booking.com calendar matching can move a booking link to a different event).
 
 ### Round 89 — Established hosts: short reminder, referral banner, admin view = host view (Claude, from 17 December 2026)
 

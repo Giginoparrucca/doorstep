@@ -12,7 +12,7 @@ Newest entries at the top of each section.
 **Asked by Daniele** («Yes, fix Y014 now») after the weekly audit `weekly-2026-12-21`. The automatic repair produced a fix but could not publish it (branches `audit-fix/wbnb-y014-c1a1`/`c1a2`, no pull request), so this fix was made by hand on its own branch.
 
 - **Cause:** `scripts/round88-referral-notifications.test.mjs` (Round 88) drove the sender with a fixed clock, 20 Dec 2026, while the database stamps queued e-mails with its real time. From 21 Dec the queued rows were «in the future» for the test clock, so the retry check failed («six tries»). Test only: production uses the database clock. Every new pull request would have failed CI.
-- **Fix:** the test clock starts one minute after the real time; every later point is an offset from it (10 min, 1/2/5 days, 45 days). No fixed date is left in the file. Passes three runs in a row.
+- **Fix:** the test clock starts one minute after the real time; every later point is an offset from it (10 min, 1/2/5 days, 45 days). No fixed date is left in the file. Passes three runs in a row. Local `npm run test:all` **PASS 213 / FAIL 1 / SKIP 0** (named container-only `share-browser`); no other test fails on today's date.
 
 ### Round 89 — Established hosts: short reminder, referral banner, admin view = host view (Claude, from 17 December 2026)
 

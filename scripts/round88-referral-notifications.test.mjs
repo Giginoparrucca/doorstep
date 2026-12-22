@@ -14,6 +14,10 @@ const PGlite = await loadPGlite();
 if (!PGlite) { console.log('SKIP round88 referral notifications: @electric-sql/pglite not installed'); process.exit(0); }
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let passes = 0; const ok = async (n, f) => { await f(); passes++; console.log('  ✓ ' + n); };
+// Audit WBNB-Y014: the test clock is anchored to the real time (rows are stamped
+// with the database clock), never a fixed date that the calendar can overtake.
+const T0 = Math.ceil((Date.now() + 60000) / 60000) * 60000;
+const at = minutes => new Date(T0 + minutes * 60000).toISOString();
 
 // One world: referrer Rita with friends; a friend's autofiled check-in qualifies.
 async function world() {
@@ -54,7 +58,7 @@ async function world() {
     throw new Error('unexpected ' + u);
   };
   const mail = { log: [], fail: 0, addresses: { [REF]: 'rita@example.invalid' } };
-  let now = Date.parse('2026-12-20T10:00:00Z');
+  let now = T0;
   const logs = [];
   const deps = { fetchImpl, serviceKey: 'fictional', alertEmail: 'alerts@example.invalid', appBaseUrl: 'https://app.example.invalid', now: () => now,
     send: async (to, subject, html, opts) => { mail.log.push({ to, subject, key: opts && opts.idempotencyKey, ok: mail.fail <= 0 }); if (mail.fail > 0) { mail.fail--; return { ok: false, error: 'resend http 503: busy' }; } return { ok: true }; },
@@ -92,7 +96,7 @@ await ok('a temporary mail failure is retried after 10 min, 30 min, 2 h, 6 h, 24
   const w = await world(); const f = await w.friend('Francesca Amica'); await w.autofiled(f.p);
   w.mail.addresses = {}; // referrer has no address: only the alert is tried here
   w.mail.fail = 99;
-  const t0 = Date.parse('2026-12-20T10:00:00Z');
+  const t0 = T0;
   const steps = [0, 10, 30, 120, 360, 1440].reduce((a, m) => [...a, (a.at(-1) || 0) + m], []).map(m => t0 + m * 60000);
   for (const [i, t] of steps.entries()) {
     w.setNow(new Date(t - 1000).toISOString()); if (i > 0) { const before = w.mail.log.length; await w.tick(); assert.equal(w.mail.log.length, before, `not before the due time (try ${i + 1})`); }
@@ -103,7 +107,7 @@ await ok('a temporary mail failure is retried after 10 min, 30 min, 2 h, 6 h, 24
   assert.match(alerts[0].key, /^wbnb-referral-notification-[0-9a-f-]{36}$/);
   const a = (await w.rows()).find(r => r.kind === 'admin_alert');
   assert.deepEqual([a.status, a.attempts, a.last_error], ['failed', 6, 'resend_http_503']);
-  w.setNow('2027-02-01T00:00:00Z'); await w.tick();
+  w.setNow(at(45 * 1440)); await w.tick();
   assert.equal(w.mail.log.filter(m => m.to === 'alerts@example.invalid').length, 6, 'nothing after «failed»');
 });
 
@@ -111,11 +115,11 @@ await ok('a failure then success: delivered on the retry, marked sent, never aga
   const w = await world(); const f = await w.friend('Francesca Amica'); await w.autofiled(f.p);
   w.mail.fail = 2; await w.tick(); // both e-mails fail once
   assert.deepEqual((await w.rows()).map(r => [r.status, r.attempts]), [['pending', 1], ['pending', 1]]);
-  w.setNow('2026-12-20T10:10:00Z'); await w.tick();
+  w.setNow(at(10)); await w.tick();
   assert.deepEqual((await w.rows()).map(r => r.status), ['sent', 'sent']);
   const toRita = w.mail.log.filter(m => m.to === 'rita@example.invalid');
   assert.deepEqual(toRita.map(m => m.ok), [false, true]); assert.equal(toRita[0].key, toRita[1].key);
-  w.setNow('2026-12-25T10:10:00Z'); await w.tick(); await w.tick();
+  w.setNow(at(5 * 1440 + 10)); await w.tick(); await w.tick();
   assert.equal(w.mail.log.filter(m => m.ok).length, 2, 'each delivered once');
 });
 
@@ -125,10 +129,10 @@ await ok('no usable referrer address: «no_address» at once, no try; the alert 
   assert.equal(c.no_address, 1); assert.equal(c.alerts_sent, 1);
   assert.deepEqual((await w.rows()).map(r => [r.kind, r.status, r.last_error]), [['admin_alert', 'sent', null], ['referrer_reward', 'no_address', 'no_address']]);
   assert.equal(w.mail.log.filter(m => m.to !== 'alerts@example.invalid').length, 0, 'no send attempted');
-  w.setNow('2026-12-22T10:00:00Z'); await w.tick(); assert.equal(w.mail.log.length, 1, 'not retried automatically');
+  w.setNow(at(2 * 1440)); await w.tick(); assert.equal(w.mail.log.length, 1, 'not retried automatically');
   const id = (await w.db.query(`select id from public.referral_notifications where kind = 'referrer_reward'`)).rows[0].id;
   assert.equal((await w.svc(`select public.referral_notification_retry($1,'admin@example.invalid') r`, [id])).rows[0].r.ok, true);
-  w.mail.addresses[w.REF] = 'rita@example.invalid'; w.setNow('2026-12-22T10:01:00Z'); await w.tick();
+  w.mail.addresses[w.REF] = 'rita@example.invalid'; w.setNow(at(2 * 1440 + 1)); await w.tick();
   assert.equal((await w.rows()).find(r => r.kind === 'referrer_reward').status, 'sent');
   assert.equal((await w.svc(`select public.referral_notification_retry($1,'admin@example.invalid') r`, [id])).rows[0].r.ok, false, 'a sent e-mail cannot be retried');
 });
@@ -140,7 +144,7 @@ await ok('rejecting a referral cancels its unsent e-mails; cancelled ones are ne
   const r = (await w.svc(`select public.referral_reject($1,'Prova di rifiuto','admin@example.invalid') r`, [ref])).rows[0].r;
   assert.equal(r.notifications_cancelled, 1);
   assert.deepEqual((await w.rows()).map(x => [x.kind, x.status]), [['admin_alert', 'cancelled'], ['referrer_reward', 'sent']]);
-  w.setNow('2026-12-21T10:00:00Z'); await w.tick();
+  w.setNow(at(1440)); await w.tick();
   assert.equal(w.mail.log.length, 2, 'cancelled e-mail never sent');
   const id = (await w.db.query(`select id from public.referral_notifications where kind = 'admin_alert'`)).rows[0].id;
   assert.equal((await w.svc(`select public.referral_notification_retry($1,'admin@example.invalid') r`, [id])).rows[0].r.ok, false);
@@ -149,13 +153,13 @@ await ok('rejecting a referral cancels its unsent e-mails; cancelled ones are ne
 await ok('two ticks never take the same e-mail; a send abandoned mid-way is taken again after 5 min with the same key; never a 7th try', async () => {
   const w = await world(); const f = await w.friend('Francesca Amica'); await w.autofiled(f.p);
   await w.svc(`select public.referral_qualify(null)`);
-  const first = (await w.svc(`select * from public.referral_notifications_claim(20, '2026-12-20T10:00:00Z')`)).rows;
-  const second = (await w.svc(`select * from public.referral_notifications_claim(20, '2026-12-20T10:00:00Z')`)).rows;
+  const first = (await w.svc(`select * from public.referral_notifications_claim(20, $1)`, [at(0)])).rows;
+  const second = (await w.svc(`select * from public.referral_notifications_claim(20, $1)`, [at(0)])).rows;
   assert.equal(first.length, 2); assert.equal(second.length, 0, 'second tick gets nothing');
-  const again = (await w.svc(`select * from public.referral_notifications_claim(20, '2026-12-20T10:06:00Z')`)).rows;
+  const again = (await w.svc(`select * from public.referral_notifications_claim(20, $1)`, [at(6)])).rows;
   assert.deepEqual(again.map(r => r.attempts), [2, 2], 'abandoned sends taken again, counted');
-  await w.db.exec(`update public.referral_notifications set attempts = 6, status = 'sending', claimed_until = '2026-12-20T10:07:00Z'`);
-  assert.equal((await w.svc(`select * from public.referral_notifications_claim(20, '2026-12-20T11:00:00Z')`)).rows.length, 0);
+  await w.db.query(`update public.referral_notifications set attempts = 6, status = 'sending', claimed_until = $1`, [at(7)]);
+  assert.equal((await w.svc(`select * from public.referral_notifications_claim(20, $1)`, [at(60)])).rows.length, 0);
   assert.deepEqual((await w.rows()).map(r => [r.status, r.attempts, r.last_error]), [['failed', 6, 'abandoned'], ['failed', 6, 'abandoned']]);
   // A finish arriving after a reject (row no longer «sending») changes nothing.
   assert.equal((await w.svc(`select public.referral_notification_finish(id, 'sent') r from public.referral_notifications limit 1`)).rows[0].r, 'failed');

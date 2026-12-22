@@ -7,6 +7,13 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — audit WBNB-Y014: the Round 88 test no longer expires with the calendar (Claude, 22 December 2026)
+
+**Asked by Daniele** («Yes, fix Y014 now») after the weekly audit `weekly-2026-12-21`. The automatic repair produced a fix but could not publish it (branches `audit-fix/wbnb-y014-c1a1`/`c1a2`, no pull request), so this fix was made by hand on its own branch.
+
+- **Cause:** `scripts/round88-referral-notifications.test.mjs` (Round 88) drove the sender with a fixed clock, 20 Dec 2026, while the database stamps queued e-mails with its real time. From 21 Dec the queued rows were «in the future» for the test clock, so the retry check failed («six tries»). Test only: production uses the database clock. Every new pull request would have failed CI.
+- **Fix:** the test clock starts one minute after the real time; every later point is an offset from it (10 min, 1/2/5 days, 45 days). No fixed date is left in the file. Passes three runs in a row. Local `npm run test:all` **PASS 213 / FAIL 1 / SKIP 0** (named container-only `share-browser`); no other test fails on today's date.
+
 ### Round 89 — Established hosts: short reminder, referral banner, admin view = host view (Claude, from 17 December 2026)
 
 **Confirmed by Daniele on 17 December 2026** («Go ahead with Round 89») after the plain-language recap. Specification: `PLAN_round89_established_hosts_admin_view.md`. The phase table is in **Current round — in-flight**.

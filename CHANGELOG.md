@@ -2041,9 +2041,9 @@ Daniele confirmed on 23 December 2026 («Go ahead with both»; Round 91 follows)
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Release sweep | in-progress — Claude | Every tick releases expired reservations on every property. |
-| 2 — Alert | pending | 09:00 e-mail counts guests reserved for more than 20 minutes. |
-| 3 — Close | pending | Full suite, CI, deploy, live checks. |
+| 1 — Release sweep | implemented on `round90` — Claude | `api/alloggiati.js` `releaseStaleClaims()` at the start of every ten-minute tick (before the property list): every property with a `filing` row older than 20 min gets the existing `reset_stale_send_claims` (→ `pending`, or `uncertain` if the send had started); a failure never stops the tick. New `round90-stale-claims` (7, real Round 85 functions in PGlite; fails on the old code). |
+| 2 — Alert | implemented on `round90` — Claude | 09:00 e-mail reads `filing` rows too and keeps those reserved for more than 20 min (`countsAsUnsent`); a send in progress is not counted. The first full run caught `round70-late-alerts` (its sandbox lacked the new helper; fixed). Local `npm run test:all` **PASS 214 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 3 — Close | in-progress — Claude | CI, merge, deploy, live checks. |
 
 ### Previous round — Round 89 (closed, 17 December 2026)
 

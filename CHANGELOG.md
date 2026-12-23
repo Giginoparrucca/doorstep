@@ -2023,6 +2023,8 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
+| 90 | Guests stuck as «sending» to Alloggiati released every time (audit WBNB-Y012) | `PLAN_round90_stuck_filing_claims.md` | pending — draft, awaiting Daniele's confirmation |
+| 91 | A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013) | `PLAN_round91_booking_uid_matching.md` | pending — draft, awaiting Daniele's confirmation |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 

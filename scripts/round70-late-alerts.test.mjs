@@ -62,7 +62,9 @@ function harness(nowIso, rows, { prop = {} } = {}) {
     },
     notifyHostAutofileAlert: async a => { sent.push(a); return { ok: true }; },
   });
-  vm.runInContext(['_romeYmd', '_romeHour'].map(fn).join('\n') + '\n' + constants + fn('maybeFireDailyAlerts') + '\n' + fn('_sendAutofileAlert'), ctx);
+  // Round 90: the alert read keeps «filing» guests and drops a send in progress (countsAsUnsent).
+  const stale = api.match(/^export const STALE_CLAIM_MS = [^\n]+$/m); assert.ok(stale, 'STALE_CLAIM_MS');
+  vm.runInContext(stale[0].replace(/^export /, '') + '\n' + fn('countsAsUnsent') + '\n' + ['_romeYmd', '_romeHour'].map(fn).join('\n') + '\n' + constants + fn('maybeFireDailyAlerts') + '\n' + fn('_sendAutofileAlert'), ctx);
   return { run: () => ctx.maybeFireDailyAlerts(state.prop, null, { alertsOnly: true }), sent, patches, state };
 }
 const r = (id, arrival, extra = {}) => ({ id: 'row-' + id, booking_code: 'BOOK-' + id.slice(0, 1), arrival_date: arrival, alloggiati_status: 'pending',

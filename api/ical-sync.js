@@ -654,9 +654,33 @@ const BOOKING_MAX_RES_NIGHTS = 60;
 // UID won't be in seenByPlatform this run.
 const AIRBNB_MAX_BLOCK_NIGHTS = 60;
 
-async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bearer, seenByPlatform) {
+// Round 91 (audit WBNB-Y013): «same checkout, different UID» alone is not proof
+// of a rotation — a different reservation with the same checkout (a cancellation
+// rebooked to the same day, or two units on one property-level feed) used to be
+// merged onto the existing row and inherit its booking code, guest link and
+// check-ins. A merge now also needs:
+//   (1) the existing row's UID is no longer in the feed just downloaded (a UID
+//       still listed is a different, live reservation);
+//   (2) dates that fit a rotation: the same check-in, or a check-in that moved
+//       forward to no later than today (Rome) as past nights drop off.
+// Otherwise the event becomes its own reservation; nothing is moved.
+export function romeTodayYmd(now = new Date()) {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); }
+  catch (_) { return now.toISOString().slice(0, 10); }
+}
+export function isRotationOf(existing, incoming, feedUids, today) {
+  if (!existing || !incoming) return false;
+  if (feedUids.has(existing.uid)) return false;
+  const was = String(existing.checkin_date || '').slice(0, 10), now = String(incoming.checkin_date || '').slice(0, 10);
+  if (!was || !now) return false;
+  if (now === was) return true;
+  return now > was && now <= today;
+}
+export async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bearer, seenByPlatform, opts = {}) {
   const keptRows = [];
   seenByPlatform.booking = seenByPlatform.booking || new Set();
+  const feedUids = new Set(incoming.map(r => r.uid));
+  const today = opts.today || romeTodayYmd();
 
   // Pass 1 — length cap: turn long events into blocks so downstream
   // panels (Upcoming, Currently Staying) ignore them.
@@ -707,6 +731,8 @@ async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bearer, see
       const res = await pgrestGET(q, apikey, bearer);
       if (res.ok) matchList = await res.json();
     } catch (_) { matchList = []; }
+    // Round 91: only candidates that really look like this event's earlier UID.
+    matchList = (Array.isArray(matchList) ? matchList : []).filter(m => isRotationOf(m, r, feedUids, today));
     // No existing match — treat as a genuinely new reservation.
     if (matchList.length === 0) { keptRows.push(r); continue; }
     // Round 60 Phase 3a — ambiguous same-room candidates aren't evidence

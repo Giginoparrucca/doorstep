@@ -2040,9 +2040,9 @@ Daniele confirmed on 23 December 2026 («Go ahead with both»). Specification: `
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Reproduce and fix | in-progress — Claude | `mergeBookingRollingUIDs` merges only on rotation evidence. |
-| 2 — Production check | in-progress — Claude | Read-only search for past wrong merges. |
-| 3 — Close | pending | Full suite, CI, deploy, live checks. |
+| 1 — Reproduce and fix | implemented on `round91` — Claude | `api/ical-sync.js` `mergeBookingRollingUIDs` (now exported, with `isRotationOf`, `romeTodayYmd`): a merge also needs the old UID to be absent from the feed just downloaded and dates that fit a rotation (same check-in, or moved forward to no later than today, Rome). New `round91-booking-rotation` (7): real rotations still merged (future and in-progress stays, arrival kept); a same-checkout rebooking after a cancellation and two units on one feed are no longer merged. Known limit: a cancellation rebooked for exactly the same dates is indistinguishable in Booking's iCal and is still treated as the same reservation. |
+| 2 — Production check | implemented on `round91` — Claude | Read-only, 23 Dec: 62 active Booking reservations on 3 properties; none has check-ins attached under its booking code, and no Booking reservation has check-ins whose dates disagree with it — nothing could have been swapped; nothing to repair. |
+| 3 — Close | in-progress — Claude | Local `npm run test:all` **PASS 215 / FAIL 1 / SKIP 0** (named container-only `share-browser`). Next: CI, merge, deploy, live checks. |
 
 ### Previous round — Round 90 (closed, 23 December 2026)
 

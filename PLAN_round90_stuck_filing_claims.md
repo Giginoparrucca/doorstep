@@ -1,6 +1,6 @@
 # Round 90 — Guests stuck as «sending» to Alloggiati are released every time (audit WBNB-Y012)
 
-**Status: draft, not confirmed.** Source: weekly audit `weekly-2026-12-21`, finding `WBNB-Y012`; the automatic repair failed twice (offline suite). Written 23 December 2026 at Daniele's request («Prepare both plans»). Recap to Daniele and wait for his «go ahead».
+**Confirmed by Daniele on 23 December 2026** («Go ahead with both»). Source: weekly audit `weekly-2026-12-21`, finding `WBNB-Y012`; the automatic repair failed twice (offline suite). Written 23 December 2026 at Daniele's request («Prepare both plans»).
 
 ## Why
 

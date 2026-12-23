@@ -2029,11 +2029,22 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 91 | A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013) | `PLAN_round91_booking_uid_matching.md` | pending — confirmed by Daniele 23 Dec 2026 |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 91 — A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013)**
+
+Daniele confirmed on 23 December 2026 («Go ahead with both»). Specification: `PLAN_round91_booking_uid_matching.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Reproduce and fix | in-progress — Claude | `mergeBookingRollingUIDs` merges only on rotation evidence. |
+| 2 — Production check | in-progress — Claude | Read-only search for past wrong merges. |
+| 3 — Close | pending | Full suite, CI, deploy, live checks. |
+
+### Previous round — Round 90 (closed, 23 December 2026)
 
 **Round 90 — Guests stuck as «sending» to Alloggiati are released every time (audit WBNB-Y012)**
 
@@ -2041,9 +2052,9 @@ Daniele confirmed on 23 December 2026 («Go ahead with both»; Round 91 follows)
 
 | Phase | Status | Where / test gate |
 |---|---|---|
-| 1 — Release sweep | implemented on `round90` — Claude | `api/alloggiati.js` `releaseStaleClaims()` at the start of every ten-minute tick (before the property list): every property with a `filing` row older than 20 min gets the existing `reset_stale_send_claims` (→ `pending`, or `uncertain` if the send had started); a failure never stops the tick. New `round90-stale-claims` (7, real Round 85 functions in PGlite; fails on the old code). |
-| 2 — Alert | implemented on `round90` — Claude | 09:00 e-mail reads `filing` rows too and keeps those reserved for more than 20 min (`countsAsUnsent`); a send in progress is not counted. The first full run caught `round70-late-alerts` (its sandbox lacked the new helper; fixed). Local `npm run test:all` **PASS 214 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
-| 3 — Close | in-progress — Claude | CI, merge, deploy, live checks. |
+| 1 — Release sweep | shipped — PR #396 — Claude | `api/alloggiati.js` `releaseStaleClaims()` at the start of every ten-minute tick (before the property list): every property with a `filing` row older than 20 min gets the existing `reset_stale_send_claims` (→ `pending`, or `uncertain` if the send had started); a failure never stops the tick. New `round90-stale-claims` (7, real Round 85 functions in PGlite; fails on the old code). |
+| 2 — Alert | shipped — PR #396 — Claude | 09:00 e-mail reads `filing` rows too and keeps those reserved for more than 20 min (`countsAsUnsent`); a send in progress is not counted. The first full run caught `round70-late-alerts` (its sandbox lacked the new helper; fixed). Local `npm run test:all` **PASS 214 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 3 — Close | shipped — PR #396 (`7c4713a`) — Claude | CI `regression` **PASS 215 / FAIL 0 / SKIP 0**; merged as `7c4713a`; Vercel production deployment READY; the 13:10 ten-minute tick ran on it with no warning or error (no stuck guest in production, so nothing to release); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. No database change. **Round 90 closed.** |
 
 ### Previous round — Round 89 (closed, 17 December 2026)
 

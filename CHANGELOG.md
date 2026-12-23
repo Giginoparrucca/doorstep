@@ -7,6 +7,12 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Rounds 90–91 — two audit findings (Claude, from 23 December 2026)
+
+**Confirmed by Daniele on 23 December 2026** («Go ahead with both») after the plain-language recap. Round 90 `WBNB-Y012` (`PLAN_round90_stuck_filing_claims.md`), then Round 91 `WBNB-Y013` (`PLAN_round91_booking_uid_matching.md`). Neither needs a database change.
+
+- **Checked before planning (23 Dec, read-only):** Y012 — `reset_stale_send_claims` runs only inside the two claim functions; the nightly job returns before claiming when no guest is due, and the 09:00 e-mail skips `filing`; 0 rows in `filing`/`uncertain` in production; the service role may execute the release function. Y013 — `mergeBookingRollingUIDs` merges on room/feed + checkout date + a different UID only.
+
 ### Fix — audit WBNB-Y014: the Round 88 test no longer expires with the calendar (Claude, 22 December 2026)
 
 **Asked by Daniele** («Yes, fix Y014 now») after the weekly audit `weekly-2026-12-21`. The automatic repair produced a fix but could not publish it (branches `audit-fix/wbnb-y014-c1a1`/`c1a2`, no pull request), so this fix was made by hand on its own branch.
@@ -2023,12 +2029,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 90 | Guests stuck as «sending» to Alloggiati released every time (audit WBNB-Y012) | `PLAN_round90_stuck_filing_claims.md` | pending — draft, awaiting Daniele's confirmation |
-| 91 | A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013) | `PLAN_round91_booking_uid_matching.md` | pending — draft, awaiting Daniele's confirmation |
+| 91 | A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013) | `PLAN_round91_booking_uid_matching.md` | pending — confirmed by Daniele 23 Dec 2026 |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 90 — Guests stuck as «sending» to Alloggiati are released every time (audit WBNB-Y012)**
+
+Daniele confirmed on 23 December 2026 («Go ahead with both»; Round 91 follows). Specification: `PLAN_round90_stuck_filing_claims.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Release sweep | implemented on `round90` — Claude | `api/alloggiati.js` `releaseStaleClaims()` at the start of every ten-minute tick (before the property list): every property with a `filing` row older than 20 min gets the existing `reset_stale_send_claims` (→ `pending`, or `uncertain` if the send had started); a failure never stops the tick. New `round90-stale-claims` (7, real Round 85 functions in PGlite; fails on the old code). |
+| 2 — Alert | implemented on `round90` — Claude | 09:00 e-mail reads `filing` rows too and keeps those reserved for more than 20 min (`countsAsUnsent`); a send in progress is not counted. The first full run caught `round70-late-alerts` (its sandbox lacked the new helper; fixed). Local `npm run test:all` **PASS 214 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 3 — Close | in-progress — Claude | CI, merge, deploy, live checks. |
+
+### Previous round — Round 89 (closed, 17 December 2026)
 
 **Round 89 — Established hosts: short reminder, referral banner, admin view = host view**
 

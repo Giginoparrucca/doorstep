@@ -227,8 +227,12 @@ const AUTOFILE_MAX_PROPS_PER_TICK = 25;  // Hobby safety net; most ticks process
 async function runAutofileTick(res, testCleanup, opts = {}) {
   const started = Date.now();
   const receipts = await collectReceipts({ budgetMs: 12000 });
+  // Round 90 — before anything else, on every property (not only those with a guest due).
+  let staleClaims;
+  try { staleClaims = await releaseStaleClaims(); } catch (e) { staleClaims = { error: String(e.message || e).slice(0, 120) }; }
   const summary = {
     receipts,
+    stale_claims: staleClaims,
     testCleanup,
     properties_processed: 0,
     properties_skipped_budget: 0,
@@ -929,11 +933,12 @@ async function maybeFireDailyAlerts(prop, perTickCounts, opts = {}) {
     const r = await pgrestGET(
       `checkins?property_id=eq.${encodeURIComponent(prop.id)}` +
       '&is_test=eq.false&deleted_at=is.null&autofile_excluded=eq.false' +
-      '&alloggiati_status=not.in.(filed,filing,correction)' +
+      '&alloggiati_status=not.in.(filed,correction)' +
       `&arrival_date=lte.${todayRome}&arrival_date=gte.${_romeYmd(new Date(now.getTime() - 30 * 86400000))}` +
-      '&select=id,booking_code,arrival_date,alloggiati_status,autofile_excluded,is_test,deleted_at,autofile_last_error,late_alert_at&limit=500'
+      '&select=id,booking_code,arrival_date,alloggiati_status,autofile_claimed_at,autofile_excluded,is_test,deleted_at,autofile_last_error,late_alert_at&limit=500'
     );
-    unfiled = r.ok ? await r.json() : [];
+    // Round 90: a guest reserved («filing») for more than 20 minutes is stuck, not sending.
+    unfiled = (r.ok ? await r.json() : []).filter(row => countsAsUnsent(row, now));
   } catch (e) { console.warn('[autofile_tick] unfiled load failed:', e.message); }
   const late = unfiled.filter(row => AllogRecords.isPastPortalWindow(row, now));
   const fileable = unfiled.filter(row => !AllogRecords.isPastPortalWindow(row, now));
@@ -1144,6 +1149,33 @@ async function _fireRowAlert(prop, ids, kind) {
 
 // Booking codes whose first guest declared more people (party_size) than the
 // rows registered (29 Nov 2026). rows: [{ booking_code, guest_type, party_size }].
+// Round 90 (audit WBNB-Y012) — expired send reservations are released on every
+// property, every tick. reset_stale_send_claims(property) used to run only inside
+// the claim functions, so a property with no other guest due kept a guest
+// «filing» for ever: never sent again, and missing from the 09:00 e-mail.
+// Same 20-minute rule as the database function; a send that may have started
+// becomes «uncertain» (never re-sent automatically).
+export const STALE_CLAIM_MS = 20 * 60 * 1000;
+export async function releaseStaleClaims(deps = {}) {
+  const get = deps.get || sbGet, rpc = deps.rpc || rpcCall;
+  const cutoff = new Date((deps.now ? deps.now() : Date.now()) - STALE_CLAIM_MS).toISOString();
+  const rows = await get(`checkins?alloggiati_status=eq.filing&is_test=eq.false&autofile_claimed_at=lt.${encodeURIComponent(cutoff)}&select=property_id&limit=1000`);
+  const props = [...new Set((Array.isArray(rows) ? rows : []).map(r => r.property_id).filter(Boolean))];
+  const out = { properties: props.length, released: 0, errors: 0 };
+  for (const p of props) {
+    try { out.released += Number(await rpc('reset_stale_send_claims', { p_property: p })) || 0; }
+    catch (e) { out.errors++; console.warn('[autofile_tick] stale claim release failed:', e.message); }
+  }
+  return out;
+}
+// Round 90: for the 09:00 e-mail a guest still reserved after 20 minutes counts
+// as unsent (a send in progress does not).
+export function countsAsUnsent(row, now = new Date()) {
+  if (!row || row.alloggiati_status !== 'filing') return true;
+  const t = Date.parse(row.autofile_claimed_at || '');
+  return !Number.isFinite(t) || now.getTime() - t >= STALE_CLAIM_MS;
+}
+
 export function partyIncompleteCodes(rows) {
   const by = new Map();
   for (const r of rows || []) { if (!r.booking_code) continue; if (!by.has(r.booking_code)) by.set(r.booking_code, []); by.get(r.booking_code).push(r); }

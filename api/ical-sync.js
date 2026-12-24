@@ -496,6 +496,8 @@ async function syncOnePropertyFeeds(propertyId, feeds, apikey, bearer, {fetchFee
       //     guest link, and the real arrival intact.
       if (platform === 'booking' && rows.length > 0) {
         rows = await mergeBookingRollingUIDs(propertyId, rows, apikey, bearer, seenByPlatform);
+        // 24 Dec 2026 — closed dates on top of a live stay (single unit) are a block.
+        rows = await classifyBookingOverlaps(propertyId, rows, apikey, bearer, { feedRoomId });
       }
 
       perFeed.push({ platform, url, parsed: rows.length });
@@ -676,6 +678,47 @@ export function isRotationOf(existing, incoming, feedUids, today) {
   if (now === was) return true;
   return now > was && now <= today;
 }
+// 24 Dec 2026 (Trullo Verde Ulivo) — Booking.com's iCal marks real reservations
+// and closed dates the same way («CLOSED - Not available»). A NEW Booking event
+// that overlaps a live reservation of the same unit cannot be a second guest
+// there: it is closed dates (set by hand, or an imported calendar echoed back)
+// and is stored as a block (no booking code use, no guest link). «Same unit» =
+// the feed's room, or the property when it has no rooms (a property-level feed
+// of a multi-unit property is left alone). «Live» = its UID is still in the feed
+// just downloaded, or it comes from another platform. An event already stored
+// as a reservation is never demoted (so two overlapping events can never turn
+// each other into blocks).
+export async function classifyBookingOverlaps(propertyId, incoming, apikey, bearer, opts = {}) {
+  const feedRoomId = opts.feedRoomId || null;
+  if (!feedRoomId) {
+    try {
+      const rr = await pgrestGET(`property_rooms?property_id=eq.${encodeURIComponent(propertyId)}&deleted_at=is.null&select=id&limit=1`, apikey, bearer);
+      const rooms = rr.ok ? await rr.json() : null;
+      if (!Array.isArray(rooms) || rooms.length) return incoming; // unknown, or several units on one feed
+    } catch (_) { return incoming; }
+  }
+  const feedUids = new Set(incoming.map(r => r.uid));
+  const out = [];
+  for (const r of incoming) {
+    if (r.entry_type !== 'reservation' || !r.checkin_date || !r.checkout_date) { out.push(r); continue; }
+    try {
+      const enc = encodeURIComponent;
+      const own = await pgrestGET(`ota_reservations?property_id=eq.${enc(propertyId)}&platform=eq.booking&uid=eq.${enc(r.uid)}&deleted_at=is.null&select=entry_type&limit=1`, apikey, bearer);
+      const ownRows = own.ok ? await own.json() : null;
+      if (!Array.isArray(ownRows)) { out.push(r); continue; }
+      if (ownRows[0] && ownRows[0].entry_type === 'reservation') { out.push(r); continue; } // never demote
+      const room = feedRoomId ? `&room_id=eq.${enc(feedRoomId)}` : '&room_id=is.null';
+      const ov = await pgrestGET(`ota_reservations?property_id=eq.${enc(propertyId)}${room}&entry_type=eq.reservation&status=eq.active&is_test=eq.false`
+        + `&deleted_at=is.null&covered_by_reservation_id=is.null&uid=neq.${enc(r.uid)}`
+        + `&checkin_date=lt.${enc(r.checkout_date)}&checkout_date=gt.${enc(r.checkin_date)}&select=uid,platform`, apikey, bearer);
+      const overlaps = ov.ok ? await ov.json() : [];
+      const live = (Array.isArray(overlaps) ? overlaps : []).some(o => o.platform !== 'booking' || feedUids.has(o.uid));
+      out.push(live ? { ...r, entry_type: 'block' } : r);
+    } catch (_) { out.push(r); }
+  }
+  return out;
+}
+
 export async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bearer, seenByPlatform, opts = {}) {
   const keptRows = [];
   seenByPlatform.booking = seenByPlatform.booking || new Set();

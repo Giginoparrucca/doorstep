@@ -7,6 +7,14 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — Booking.com closed dates on top of a live stay are a block, not a second booking (Claude, 24 December 2026)
+
+**Asked by Daniele** (screenshot of Trullo Verde Ulivo's calendar, «Go ahead with the fix and the cleanup»).
+
+- **Investigation (production, read-only):** Trullo Verde Ulivo is a single unit (no rooms) with one Booking.com feed. TRU-5XJGLW is the real stay (23–30 Dec, its UID still in the feed, start trimmed to the 24th). At the 05:00 sync on 24 Dec Booking began listing a second «CLOSED - Not available» event for 25–30 Dec with a new UID; it became TRU-L8Y7S4. Booking's iCal marks reservations and closed dates identically. No check-in or guest activity on TRU-L8Y7S4. The only overlapping pair on any single-unit property. Not caused by Round 91: the old rule would also have created a second row and moved the original guest link onto it.
+- **Fix:** `api/ical-sync.js` `classifyBookingOverlaps`, after the rotation merge for Booking feeds: a new event (or one already stored as a block) that overlaps a live reservation of the same unit becomes a block. Same unit = the feed's room, or the property when it has no rooms (property-level feeds of multi-unit properties untouched). Live = UID still in the feed, or another platform. A stored reservation is never demoted.
+- **Tests:** new `booking-overlap-block` (8): the Trullo case, never-demote, block stays block, cancellation then real rebooking, Airbnb echo, touching days, rooms, wiring. Local `npm run test:all` **PASS 216 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+
 ### Rounds 90–91 — two audit findings (Claude, from 23 December 2026)
 
 **Confirmed by Daniele on 23 December 2026** («Go ahead with both») after the plain-language recap. Round 90 `WBNB-Y012` (`PLAN_round90_stuck_filing_claims.md`), then Round 91 `WBNB-Y013` (`PLAN_round91_booking_uid_matching.md`). Neither needs a database change.

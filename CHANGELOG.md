@@ -12,7 +12,7 @@ Newest entries at the top of each section.
 **Reported by Daniele** (Trullo Verde Ulivo still showed a double booking, now TRU-NG5XM5 26–30).
 
 - **What Booking's feed did:** 24 Dec — the stay (as 24–30) plus closed dates 25–30; 25 Dec — one event **26–30** under a new UID, the stay's old UID and the closed-dates event both gone. For a stay in progress Booking lists it from the **next** day. Round 91 accepted a rolled start only up to today, so 26–30 became a new booking; the 24 Dec overlap rule did not apply because the stay's own UID was gone. Only property affected since Round 91 (checked: no other new Booking row shares a checkout with an older one).
-- **Fix:** `isRotationOf` accepts a check-in rolled forward up to **tomorrow** (Rome). `round91-booking-rotation` gains the exact 25 Dec sequence (fails on the previous rule) and the «too far» case moves to the day after tomorrow.
+- **Fix:** `isRotationOf` accepts a check-in rolled forward up to **tomorrow** (Rome). `round91-booking-rotation` gains the exact 25 Dec sequence (fails on the previous rule) and the «too far» case moves to the day after tomorrow. Local `npm run test:all` **PASS 216 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
 - **Cleanup (approved with the previous fix):** see below once applied — TRU-NG5XM5 retired and its UID moved onto TRU-5XJGLW before the next nightly sync (otherwise two candidates would match tomorrow and a third row would appear).
 
 ### Fix — Booking.com closed dates on top of a live stay are a block, not a second booking (Claude, 24 December 2026)

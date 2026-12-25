@@ -2065,6 +2065,7 @@ const T = {
     scan_or_manual: 'or fill in manually below ↓',
     scan_reading: 'Reading your document…',
     scan_fail: 'Could not read document. Please fill in manually below.',
+    scan_unreadable: 'We could not read the document. Try again with a straight, well-lit photo, or fill in the details below.',
     // Round 33 — size/rate/budget error copy for the scan endpoint. Single-line so applyLang preserves them.
     scan_too_large: 'That file is too large (max ~10 MB). Please upload a smaller photo, or fill in the fields manually below.',
     scan_rate_limited: 'Too many scans in a short time. Please wait a moment and try again, or fill in the fields manually below.',
@@ -2247,6 +2248,7 @@ const T = {
     scan_or_manual: 'oppure compila manualmente ↓',
     scan_reading: 'Lettura del documento…',
     scan_fail: 'Impossibile leggere il documento. Compila manualmente qui sotto.',
+    scan_unreadable: 'Non siamo riusciti a leggere il documento. Riprova con una foto dritta e ben illuminata, oppure compila i dati qui sotto.',
     // Round 33 — copy per errori dimensione/limite/budget dello scan. Single-line così applyLang le preserva.
     scan_too_large: 'File troppo grande (max ~10 MB). Carica una foto più leggera o compila i campi qui sotto manualmente.',
     scan_rate_limited: 'Troppe scansioni in poco tempo. Attendi un momento e riprova, oppure compila i campi manualmente qui sotto.',
@@ -5181,6 +5183,8 @@ async function scanDocument(input) {
     if (response.status === 413) throw new Error(T[lang].scan_too_large || 'Document too large. Please upload a smaller image (max ~10 MB).');
     if (response.status === 429) throw new Error(T[lang].scan_rate_limited || 'Too many scans just now. Please wait a moment or enter your details manually.');
     if (response.status === 402) throw new Error(T[lang].scan_budget || 'Scan budget reached for this property. Please enter your details manually.');
+    // 25 Dec 2026: the document could not be read — a clear sentence, never a technical code.
+    if (response.status === 422) throw new Error(T[lang].scan_unreadable);
     const result = await response.json();
     if (result.success && result.data) {
       const d = result.data;
@@ -5277,7 +5281,7 @@ async function scanDocument(input) {
           setTimeout(() => { el.style.borderColor = ''; el.style.background = ''; }, 3000);
         }
       });
-    } else { throw new Error(result.error || 'Could not read document'); }
+    } else { throw new Error(T[lang].scan_fail); } // server text is never shown to guests
   } catch (e) {
     console.error('Scan error:', e);
     scanStatus.style.display = 'none';

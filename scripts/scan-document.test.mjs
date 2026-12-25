@@ -205,10 +205,50 @@ const sampleB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z
     }
     return json([]);
   };
+  const warns = []; const origWarn = console.warn; console.warn = (...a) => warns.push(a.join(' '));
   const { res } = await run(mockReq({ body: { image_base64: sampleB64 } }));
+  console.warn = origWarn;
   assert.equal(res.statusCode, 422);
-  assert.equal(res.body.raw, 'not json at all');
+  // 25 Dec 2026: a code for the page, never the model's raw text (it can hold document data).
+  assert.deepEqual(res.body, { error: 'unreadable_document', code: 'unreadable_document' });
+  assert.ok(warns.some(w => w.includes('[scan] unreadable model answer') && w.includes('"chars":15')), 'shape-only log');
+  assert.ok(!warns.join(' ').includes('not json at all'), 'no answer text in the log');
   global.fetch = prev;
+}
+
+// ── 9b. 25 Dec 2026: the JSON wrapped in a sentence / note / fence is still read ─────────
+{
+  const { extractScanJson } = await import('../api/scan-document.js');
+  const data = { surname: 'FICTIONAL', name: 'ANNA', date_of_birth: '1980-01-02', document_number: 'XX0000000' };
+  const j = JSON.stringify(data, null, 2);
+  for (const text of [j, 'Here is the extracted data:\n' + j, j + '\n\nNote: the photo was rotated 90°, read anyway.', '```json\n' + j + '\n```',
+    'The image is rotated. ' + '```\n' + j + '\n```' + ' Confidence is medium.', '{"note": "see below"} is not it ' + j.replace('{', '{ ')]) {
+    const got = extractScanJson(text);
+    assert.ok(got, 'parsed: ' + text.slice(0, 30));
+    if (!('note' in got)) assert.equal(got.surname, 'FICTIONAL');
+  }
+  assert.equal(extractScanJson('{"surname": "A {b}", "name": "C \\"D\\" }"}').name, 'C "D" }', 'braces and quotes inside strings');
+  for (const bad of ['', 'no json here', '{ broken', '[1,2,3]']) assert.equal(extractScanJson(bad), null, 'null: ' + bad);
+  // End to end through the handler: a sentence around the JSON → 200 with the data.
+  const prev = global.fetch;
+  global.fetch = async (url, opts) => {
+    if (String(url).includes('api.anthropic.com')) return new Response(JSON.stringify({
+      content: [{ type: 'text', text: 'The document appears rotated; here is the data:\n' + j + '\nLet me know if you need more.' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return json([]);
+  };
+  const { res } = await run(mockReq({ body: { image_base64: sampleB64 } }));
+  global.fetch = prev;
+  assert.equal(res.statusCode, 200); assert.equal(res.body.data.surname, 'FICTIONAL');
+  const src = (await import('node:fs')).readFileSync(new URL('../api/scan-document.js', import.meta.url), 'utf8');
+  assert.match(src, /If the photo is rotated or upside down, read it anyway\. Return ONLY valid JSON, no markdown, and no text before or after it:/);
+}
+// ── 9c. The guest page: a 422 shows a clear IT/EN sentence; server text never reaches guests ─────────
+{
+  const html = (await import('node:fs')).readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /if \(response\.status === 422\) throw new Error\(T\[lang\]\.scan_unreadable\);/);
+  assert.match(html, /scan_unreadable: 'Non siamo riusciti a leggere il documento\. Riprova con una foto dritta e ben illuminata, oppure compila i dati qui sotto\.'/);
+  assert.match(html, /scan_unreadable: 'We could not read the document\. Try again with a straight, well-lit photo, or fill in the details below\.'/);
+  assert.ok(!/throw new Error\(result\.error/.test(html), 'the server error text is never shown');
 }
 
 // ── 10. Anthropic returns an error → 500 with its message ─────────
@@ -262,4 +302,4 @@ const sampleB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z
   assert.deepEqual(JSON.parse(ev.body), { kind: 'backup_used', model: 'claude-sonnet-5-5', reason: 'model_not_found', emailed: false });
 }
 
-console.log('PASS scan-document: method/origin/token/missing/oversize gates, image & PDF content blocks, happy-path reply round-trip, future-DOB null+warning, unparseable 422, Anthropic error 500, token-driven propertyId.');
+console.log('PASS scan-document: method/origin/token/missing/oversize gates, image & PDF content blocks, happy-path reply round-trip, future-DOB null+warning, JSON wrapped in prose still read, unparseable 422 without raw text, Anthropic error 500, token-driven propertyId.');

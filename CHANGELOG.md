@@ -13,7 +13,8 @@ Newest entries at the top of each section.
 
 - **What Booking's feed did:** 24 Dec — the stay (as 24–30) plus closed dates 25–30; 25 Dec — one event **26–30** under a new UID, the stay's old UID and the closed-dates event both gone. For a stay in progress Booking lists it from the **next** day. Round 91 accepted a rolled start only up to today, so 26–30 became a new booking; the 24 Dec overlap rule did not apply because the stay's own UID was gone. Only property affected since Round 91 (checked: no other new Booking row shares a checkout with an older one).
 - **Fix:** `isRotationOf` accepts a check-in rolled forward up to **tomorrow** (Rome). `round91-booking-rotation` gains the exact 25 Dec sequence (fails on the previous rule) and the «too far» case moves to the day after tomorrow. Local `npm run test:all` **PASS 216 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
-- **Cleanup (approved with the previous fix):** see below once applied — TRU-NG5XM5 retired and its UID moved onto TRU-5XJGLW before the next nightly sync (otherwise two candidates would match tomorrow and a third row would appear).
+- **Shipped:** CI `regression` **PASS 217 / FAIL 0 / SKIP 0**; PR #399 merged as `867a118`; Vercel production deployment READY; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
+- **Cleanup (production data, approved with the previous fix), after the deploy and before the next nightly sync, in one transaction:** TRU-NG5XM5 (no check-ins) retired — UID renamed `retired-duplicate:…`, cancelled, soft-deleted; its current Booking UID moved onto TRU-5XJGLW (23–30 Dec, real arrival kept). Without it, tomorrow two rows would have matched the rotation and a third booking would have appeared. Trullo Verde Ulivo now shows one Booking stay; TRU-L8Y7S4 stays a cancelled block.
 
 ### Fix — Booking.com closed dates on top of a live stay are a block, not a second booking (Claude, 24 December 2026)
 

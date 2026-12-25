@@ -664,7 +664,9 @@ const AIRBNB_MAX_BLOCK_NIGHTS = 60;
 //   (1) the existing row's UID is no longer in the feed just downloaded (a UID
 //       still listed is a different, live reservation);
 //   (2) dates that fit a rotation: the same check-in, or a check-in that moved
-//       forward to no later than today (Rome) as past nights drop off.
+//       forward to no later than TOMORROW (Rome) as past nights drop off — for a
+//       stay in progress Booking lists it from the next day (seen 25 Dec 2026,
+//       Trullo Verde Ulivo: 23–30 came back as 26–30 under a new UID).
 // Otherwise the event becomes its own reservation; nothing is moved.
 export function romeTodayYmd(now = new Date()) {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); }
@@ -676,7 +678,8 @@ export function isRotationOf(existing, incoming, feedUids, today) {
   const was = String(existing.checkin_date || '').slice(0, 10), now = String(incoming.checkin_date || '').slice(0, 10);
   if (!was || !now) return false;
   if (now === was) return true;
-  return now > was && now <= today;
+  const t = new Date(today + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1);
+  return now > was && now <= t.toISOString().slice(0, 10);
 }
 // 24 Dec 2026 (Trullo Verde Ulivo) — Booking.com's iCal marks real reservations
 // and closed dates the same way («CLOSED - Not available»). A NEW Booking event

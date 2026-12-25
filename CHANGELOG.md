@@ -7,6 +7,19 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — document scan: «Could not parse response» (Claude, 25 December 2026)
+
+**Reported by Daniele** (screenshot: scanning a German identity card, the guest form showed «Could not parse response»).
+
+- **Investigation (production, read-only, no document data read):** three scans at 14:34 UTC reached the primary model normally (no backup; daily checks OK), with 182–325 output tokens against ~150 for a clean answer. The model most likely wrapped the JSON in a sentence (the photo was rotated 90°); `api/scan-document.js` only accepted a pure JSON answer and returned 422 «Could not parse response», shown as is (English, technical) to the guest, together with the raw model text.
+- **Fix:**
+  - `extractScanJson`: the first complete JSON object in the answer (sentence before/after, code fence, braces inside strings).
+  - Prompt: read rotated photos anyway; no text before or after the JSON.
+  - A failure answers 422 `unreadable_document` with **no raw model text**. The log records only its shape (length, whether a brace was present, stop reason), never document data.
+  - `index.html`: a 422 shows «Non siamo riusciti a leggere il documento. Riprova con una foto dritta e ben illuminata, oppure compila i dati qui sotto.» (+ EN). The server's error text is never shown to guests (generic «Impossibile leggere il documento…» otherwise).
+  - ROPA citations moved.
+- **Tests:** `scan-document` extended with fictional answers only (wrapped JSON, note after it, fences, braces/quotes inside strings, end to end 200; 422 without raw text and with a shape-only log; the page's IT/EN message). The new checks fail on the previous code.
+
 ### Fix — Booking.com lists a stay in progress from tomorrow: still the same booking (Claude, 25 December 2026)
 
 **Reported by Daniele** (Trullo Verde Ulivo still showed a double booking, now TRU-NG5XM5 26–30).

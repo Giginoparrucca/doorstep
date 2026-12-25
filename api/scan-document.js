@@ -22,6 +22,27 @@ const MAX_BASE64_LEN            = 14_000_000;   // ~10 MB decoded
 const SCAN_SESSION_HOURLY_LIMIT = 15;  // Supports nine guests plus scan retries.
 const SCAN_PROPERTY_DAILY_LIMIT = 60;
 
+// 25 Dec 2026 — the model sometimes wraps the JSON in a sentence («Here is…»,
+// a note about a rotated photo) or a code fence: take the first complete JSON
+// object in the answer. Returns null when there is none.
+export function extractScanJson(text) {
+  const t = String(text || '');
+  for (let start = t.indexOf('{'); start !== -1; start = t.indexOf('{', start + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}' && --depth === 0) {
+        try { const v = JSON.parse(t.slice(start, i + 1)); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch (_) {}
+        break;
+      }
+    }
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   if (rejectInvalidEnvironment(res)) return;
   // Origin / CORS — Round 34.2: shared api/_cors.js.
@@ -78,7 +99,7 @@ export default async function handler(req, res) {
       : { type: 'image',    source: { type: 'base64', media_type: media_type || 'image/jpeg', data: image_base64 } };
 
     const extractionPrompt = `You are a document data extraction system for Italian hotel check-in (Alloggiati Web).
-Analyze this identity document and extract data. Return ONLY valid JSON, no markdown:
+Analyze this identity document and extract data. If the photo is rotated or upside down, read it anyway. Return ONLY valid JSON, no markdown, and no text before or after it:
 {
   "surname": "",
   "name": "",
@@ -137,11 +158,9 @@ Rules:
       });
     } catch (e) { console.warn('[scan] usage insert failed:', e); }
 
-    const text = data.content?.find(c => c.type === 'text')?.text || '';
-    const clean = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-
-    try {
-      const extracted = JSON.parse(clean);
+    const text = (data.content || []).filter(c => c && c.type === 'text').map(c => c.text || '').join('\n');
+    const extracted = extractScanJson(text);
+    if (extracted) {
       // Round 40 T2 — validate date_of_birth. A future date (or a real-
       // world impossible one like "next Tuesday") comes back sometimes
       // when the model misreads the year on a passport. Alloggiati
@@ -154,9 +173,10 @@ Rules:
         warnings.push('date_of_birth_invalid');
       }
       return res.status(200).json({ success: true, data: extracted, warnings });
-    } catch (e) {
-      return res.status(422).json({ error: 'Could not parse response', raw: text });
     }
+    // 25 Dec 2026: no document data in the log or the answer — only its shape.
+    console.warn('[scan] unreadable model answer', JSON.stringify({ chars: text.length, has_brace: text.includes('{'), stop: data.stop_reason || null }));
+    return res.status(422).json({ error: 'unreadable_document', code: 'unreadable_document' });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }

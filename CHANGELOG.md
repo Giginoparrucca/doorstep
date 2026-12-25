@@ -18,7 +18,7 @@ Newest entries at the top of each section.
   - A failure answers 422 `unreadable_document` with **no raw model text**. The log records only its shape (length, whether a brace was present, stop reason), never document data.
   - `index.html`: a 422 shows «Non siamo riusciti a leggere il documento. Riprova con una foto dritta e ben illuminata, oppure compila i dati qui sotto.» (+ EN). The server's error text is never shown to guests (generic «Impossibile leggere il documento…» otherwise).
   - ROPA citations moved.
-- **Tests:** `scan-document` extended with fictional answers only (wrapped JSON, note after it, fences, braces/quotes inside strings, end to end 200; 422 without raw text and with a shape-only log; the page's IT/EN message). The new checks fail on the previous code.
+- **Tests:** `scan-document` extended with fictional answers only (wrapped JSON, note after it, fences, braces/quotes inside strings, end to end 200; 422 without raw text and with a shape-only log; the page's IT/EN message). The new checks fail on the previous code. Local `npm run test:all` **PASS 216 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
 
 ### Fix — Booking.com lists a stay in progress from tomorrow: still the same booking (Claude, 25 December 2026)
 

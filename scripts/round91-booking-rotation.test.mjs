@@ -36,9 +36,15 @@ await ok('true rotation of a stay in progress: start rolled forward to today →
   const r = await merge([ev('U2', TODAY, '2026-12-27')]);
   assert.deepEqual(r.patches, [{ id: 'a', uid: 'U2' }]); assert.equal(table[0].checkin_date, '2026-12-20');
 });
+await ok('Trullo Verde Ulivo, 25 Dec 2026: the stay 23–30 listed as 26–30 (tomorrow) under a new UID, old UID and the closed-dates event gone → merged, no new booking', async () => {
+  table = [row('a', 'U1', '2026-12-23', '2026-12-30'), row('b', 'U9', '2026-12-25', '2026-12-30', { entry_type: 'block', status: 'cancelled' })];
+  const r = await I.mergeBookingRollingUIDs(P, [ev('U3', '2026-12-26', '2026-12-30')], 'k', 'k', {}, { today: '2026-12-25' });
+  assert.deepEqual(r.map(x => x.uid), [], 'no new row');
+  assert.equal(table[0].uid, 'U3'); assert.equal(table[0].checkin_date, '2026-12-23', 'real arrival kept'); assert.equal(table[0].booking_code, 'BKG-a');
+});
 await ok('reproduce: a cancellation rebooked up to the same checkout is a NEW reservation (the guest link stays with the original)', async () => {
   table = [row('a', 'U1', '2026-12-28', '2027-01-02')];
-  const r = await merge([ev('U2', '2026-12-30', '2027-01-02')]); // future start, not «rolled to today»
+  const r = await merge([ev('U2', '2026-12-30', '2027-01-02')]); // future start, not «rolled to today or tomorrow»
   assert.deepEqual(r.patches, [], 'nothing moved'); assert.deepEqual(r.kept, ['U2']);
   assert.equal(table[0].uid, 'U1');
 });
@@ -51,7 +57,7 @@ await ok('dates that cannot be a rotation are never merged: an earlier start, or
   table = [row('a', 'U1', '2026-12-28', '2027-01-02')];
   assert.deepEqual((await merge([ev('U2', '2026-12-27', '2027-01-02')])).patches, [], 'start moved backwards');
   table = [row('a', 'U1', '2026-12-20', '2026-12-27')];
-  assert.deepEqual((await merge([ev('U2', '2026-12-24', '2026-12-27')])).patches, [], 'start beyond today');
+  assert.deepEqual((await merge([ev('U2', '2026-12-25', '2026-12-27')])).patches, [], 'start beyond tomorrow');
 });
 await ok('two candidates that both fit stay ambiguous → no merge (unchanged rule)', async () => {
   table = [row('a', 'U1', '2026-12-28', '2027-01-02'), row('b', 'U0', '2026-12-28', '2027-01-02')];

@@ -19,6 +19,7 @@ Newest entries at the top of each section.
   - `index.html`: a 422 shows «Non siamo riusciti a leggere il documento. Riprova con una foto dritta e ben illuminata, oppure compila i dati qui sotto.» (+ EN). The server's error text is never shown to guests (generic «Impossibile leggere il documento…» otherwise).
   - ROPA citations moved.
 - **Tests:** `scan-document` extended with fictional answers only (wrapped JSON, note after it, fences, braces/quotes inside strings, end to end 200; 422 without raw text and with a shape-only log; the page's IT/EN message). The new checks fail on the previous code. Local `npm run test:all` **PASS 216 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+- **Shipped:** CI `regression` **PASS 217 / FAIL 0 / SKIP 0**; PR #400 merged as `fac10d8`; production `index.html` identical to main (serves `scan_unreadable`); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**. Daniele's check: scan the same document again.
 
 ### Fix — Booking.com lists a stay in progress from tomorrow: still the same booking (Claude, 25 December 2026)
 

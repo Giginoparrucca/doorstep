@@ -55,6 +55,7 @@ async function runtime(mode,{ledger=[],failureAt=null}={}) {
  SUPABASE_URL:'https://fictional.invalid',SERVICE_KEY:'FICTIONAL',fetch:async()=>({ok:true,json:async()=>ids}),
  rpcCall:async(fn,args)=>{patches.push({rpc:fn,outcome:args.p_outcome||null});return fn==='claim_send_rows'?{ok:true}:ids.length;},
  _releaseClaimAndStamp:async(_ids,reason)=>patches.push({released:reason}),_bumpAttempts:async()=>[],maybeFireFailuresAlert:async()=>{},maybeFireRejectionAlert:async()=>{}});
+ {const i=api.indexOf('export function partyIncompleteCodes(');vm.runInContext(api.slice(i,api.indexOf('\n}\n',i)+2).replace(/^export /,'')+'\nconst PARTY_WAIT_MARGIN_MS=1;',context);} // 26 Dec 2026: the tick also waits for a complete party
  vm.runInContext(extract('pauseAutofileRows')+'\n'+extract('processPropertyAutofile'),context);
  await context.processPropertyAutofile({id:property,alloggiati_autofile_mode:'live'});
  return {ledger,legacy,patches,sendCalls,tokenCalls,testCalls};

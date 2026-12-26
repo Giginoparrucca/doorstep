@@ -7,6 +7,16 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — automatic Alloggiati sending waits for the whole declared party (Claude, 26 December 2026)
+
+**Asked by Daniele** («Why my latest guests have not been automatically sent?», then «go ahead with the group sending fix»).
+
+- **Investigation (production, read-only):**
+  - Casa dolce casa (CAS-G8JWD8, 3/3 guests, 7 nights) was on schedule: multi-night stays go out at 03:00 the day after arrival.
+  - Trullo Verde Ulivo (TRU-5XJGLW): arrival 24 Dec, late check-in on the 25th, so due at once. The leader (group, party of 7) checked in at 15:34 and the 15:40 ten-minute tick sent it **alone**. The 6 members (15:42–15:43) were held back (`group_already_filed`: the portal needs the leader in the same send) and passed the deadline at midnight (`past_portal_window`); the host was e-mailed at 18:00 and 00:00 and must use «Invio tardivo».
+- **Fix:** `processPropertyAutofile` skips a booking whose first guest declared more people than are registered (`partyIncompleteCodes`), until everyone is in or until 21:00 Rome on the last day of the portal window (`PARTY_WAIT_MARGIN_MS`, 2 h 59 min before 23:59); then whoever is registered is sent. Other bookings are never delayed; a single guest or a leader with no declared size is sent as before. The 18:00/09:00 alerts already name incomplete parties.
+- **Tests:** new `autofile-party-wait` (5, the real tick and due/deadline rules: the Trullo sequence, sent together once complete, the 21:00 cut-off, an independent booking, singles/no size); fails on the previous code. `autofile-group-isolation` and `alloggiati-evidence` sandboxes get the helper (the first full run caught the second). Local `npm run test:all` **PASS 217 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+
 ### Fix — document scan: «Could not parse response» (Claude, 25 December 2026)
 
 **Reported by Daniele** (screenshot: scanning a German identity card, the guest form showed «Could not parse response»).

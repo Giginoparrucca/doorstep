@@ -59,7 +59,9 @@ async function run({ warnOn = [], rejectOn = [], rejectOnRetest = [] } = {}) {
     _releaseClaimAndStamp: async (ids, reason) => { released.push({ ids: [...ids], reason }); },
     _bumpAttempts: async () => [], maybeFireFailuresAlert: async () => {}, maybeFireRejectionAlert: async () => {},
   });
-  vm.runInContext(extract('pauseAutofileRows') + '\n' + extract('processPropertyAutofile'), context);
+  // 26 Dec 2026: the tick also waits for a complete party (none incomplete here).
+  const fnSrc = n => { const i = api.indexOf('export function ' + n + '('); return api.slice(i, api.indexOf('\n}\n', i) + 2).replace(/^export /, ''); };
+  vm.runInContext(fnSrc('partyIncompleteCodes') + '\nconst PARTY_WAIT_MARGIN_MS = 1;\n' + extract('pauseAutofileRows') + '\n' + extract('processPropertyAutofile'), context);
   const summary = await context.processPropertyAutofile({ id: property, alloggiati_autofile_mode: 'live' });
   return { patches, tests, sends, released, summary };
 }

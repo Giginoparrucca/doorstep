@@ -419,6 +419,39 @@ async function processPropertyAutofile(prop) {
 
   if (dueNow.length === 0) return summary;
 
+  // 26 Dec 2026 (Trullo Verde Ulivo): wait for the whole declared party. A
+  // leader who declared N people while fewer are registered is not sent alone
+  // (its members, arriving minutes later, could no longer be sent without it);
+  // the booking waits until everyone is in, or until 21:00 Rome on the last day
+  // of the portal window, then whoever is registered is sent.
+  {
+    const codes = Array.from(new Set(dueNow.map(r => r.booking_code).filter(Boolean)));
+    if (codes.length > 0) {
+      let partyRows = [];
+      try {
+        partyRows = await sbGet(
+          `checkins?property_id=eq.${encodeURIComponent(prop.id)}` +
+          `&booking_code=in.(${encodeURIComponent(codes.map(b => `"${b}"`).join(','))})` +
+          '&is_test=eq.false&deleted_at=is.null&select=booking_code,guest_type,party_size&limit=1000'
+        );
+      } catch (e) { console.warn('[autofile_tick] party lookup failed:', e.message); }
+      const incomplete = new Set(partyIncompleteCodes(Array.isArray(partyRows) ? partyRows : []));
+      if (incomplete.size > 0) {
+        const waiting = dueNow.filter(r => {
+          if (!incomplete.has(r.booking_code)) return false;
+          const close = AllogRecords.portalWindowCloseAt && AllogRecords.portalWindowCloseAt(r.arrival_date);
+          return !close || now.getTime() < close.getTime() - PARTY_WAIT_MARGIN_MS;
+        });
+        if (waiting.length) {
+          const held = new Set(waiting.map(r => r.id));
+          dueNow.splice(0, dueNow.length, ...dueNow.filter(r => !held.has(r.id)));
+          summary.party_waiting = (summary.party_waiting || 0) + waiting.length;
+        }
+        if (dueNow.length === 0) return summary;
+      }
+    }
+  }
+
   // Group integrity: for each booking_code, check whether ANY row of
   // that booking (even one outside today/yesterday or filtered out
   // above) is already filed. A new familiare added after a reopen must
@@ -1176,6 +1209,8 @@ export function countsAsUnsent(row, now = new Date()) {
   return !Number.isFinite(t) || now.getTime() - t >= STALE_CLAIM_MS;
 }
 
+// Waiting for a party ends 2 h 59 min before the window closes (21:00 Rome).
+export const PARTY_WAIT_MARGIN_MS = 179 * 60 * 1000;
 export function partyIncompleteCodes(rows) {
   const by = new Map();
   for (const r of rows || []) { if (!r.booking_code) continue; if (!by.has(r.booking_code)) by.set(r.booking_code, []); by.get(r.booking_code).push(r); }

@@ -78,4 +78,21 @@ await ok('a single guest, or a leader without a declared size, is sent as before
   const noSize = { ...leader, party_size: null };
   assert.deepEqual((await tick('2026-12-25T14:40:00Z', [noSize])).sends, [['LINE-01']]);
 });
-console.log(`PASS autofile party wait: ${passes} checks — a declared group/family is sent together once complete, or with whoever is registered at 21:00 on the last day; other bookings never delayed`);
+await ok('Villa Center, 28 Dec 2026: one-night stay, the leader declared 3 at 09:49, 2 registered → waits until 11:49 Rome (6-hour rule), then both are sent together', async () => {
+  const one = { ...base, booking_code: 'FICTIONAL-V', arrival_date: '2026-12-28', departure_date: '2026-12-29', nights: 1 };
+  const rowsV = [{ ...one, id: id(41), guest_type: 'head', party_size: 3, submitted_at: '2026-12-28T08:49:00Z' },
+    { ...one, id: id(42), guest_type: 'member', party_size: null, submitted_at: '2026-12-28T08:53:00Z' }];
+  const early = await tick('2026-12-28T10:40:00Z', rowsV);
+  assert.deepEqual(early.sends, []); assert.equal(early.summary.party_waiting, 2);
+  const r = await tick('2026-12-28T10:50:00Z', rowsV);
+  assert.deepEqual(r.sends, [['LINE-41', 'LINE-42']]);
+  // and the 18:50 Rome tick that would have held it until 21:00 tomorrow now sends it
+  assert.deepEqual((await tick('2026-12-28T17:50:00Z', rowsV)).sends, [['LINE-41', 'LINE-42']]);
+});
+await ok('one-night stay, everyone checked in the day before: waits until 2 hours after the property check-in start (15:00 → 17:00)', async () => {
+  const one = { ...base, booking_code: 'FICTIONAL-W', arrival_date: '2026-12-28', departure_date: '2026-12-29', nights: 1 };
+  const rowsW = [{ ...one, id: id(51), guest_type: 'head', party_size: 2, submitted_at: '2026-12-27T18:00:00Z' }];
+  assert.deepEqual((await tick('2026-12-28T15:50:00Z', rowsW)).sends, []);
+  assert.deepEqual((await tick('2026-12-28T16:00:00Z', rowsW)).sends, [['LINE-51']]);
+});
+console.log(`PASS autofile party wait: ${passes} checks — a declared group/family is sent together once complete, or with whoever is registered at 21:00 on the last day; other bookings never delayed; one-night stays wait at most 2 hours (6-hour rule)`);

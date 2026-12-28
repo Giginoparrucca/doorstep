@@ -8246,12 +8246,19 @@ function _partyMissingCount(c) {
   const n = (allCheckins || []).filter(x => !x.deleted_at && x.property_id === c.property_id && c.booking_code && x.booking_code === c.booking_code).length || 1;
   return Math.max(0, c.party_size - n);
 }
+// 28 Dec 2026: the booking's leader row (the one that declared the party size).
+function _partyLeaderOf(c) {
+  if (!c || !c.booking_code) return null;
+  return (allCheckins || []).find(x => !x.deleted_at && x.property_id === c.property_id && x.booking_code === c.booking_code
+    && ['single', 'head', 'group'].includes(x.guest_type)) || null;
+}
 function _partyMissingChip(c, it) {
   const m = _partyMissingCount(c);
   if (!m) return '';
   const tip = it ? `Il primo ospite ha dichiarato ${c.party_size} persone, ne sono registrate ${c.party_size - m}. Chiedi agli altri di completare il check-in dal link, oppure registrali tu.`
                  : `The first guest declared ${c.party_size} people, ${c.party_size - m} registered. Ask the others to complete check-in from the link, or register them yourself.`;
-  return ` <span data-party-missing="${m}" title="${tip.replace(/"/g, '&quot;')}" style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⚠ ${it ? (m === 1 ? '1 ospite mancante' : `${m} ospiti mancanti`) : (m === 1 ? '1 guest missing' : `${m} guests missing`)}</span>`;
+  // 28 Dec 2026: phones cannot hover — a tap shows the same explanation.
+  return ` <span data-party-missing="${m}" role="button" tabindex="0" onclick="event.stopPropagation();toast(this.title)" title="${tip.replace(/"/g, '&quot;')}" style="cursor:pointer;display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:600;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⚠ ${it ? (m === 1 ? '1 ospite mancante' : `${m} ospiti mancanti`) : (m === 1 ? '1 guest missing' : `${m} guests missing`)}</span>`;
 }
 
 // Round 49 Phase 4 — the per-row autofile chip. Returns HTML.
@@ -8277,6 +8284,19 @@ function _renderAutofileRowChip(c, it) {
       ? (err === 'past_portal_window' ? 'Non inviabile: finestra portale scaduta' : err === 'group_already_filed' ? 'Non inviabile: gruppo già inviato' : err === 'group_member_invalid' ? 'Non inviabile: un altro ospite del gruppo ha un dato da correggere' : 'Non inviabile: dato da correggere')
       : (err === 'past_portal_window' ? 'Not fileable: portal window elapsed' : err === 'group_already_filed' ? 'Not fileable: group already filed' : err === 'group_member_invalid' ? 'Not fileable: another guest in the group needs a correction' : 'Not fileable: data needs correction');
     return ` <span style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:500;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;" title="${label}">${it ? '⚠ Non inviabile' : '⚠ Not fileable'}</span>`;
+  }
+  // 28 Dec 2026: while automatic sending waits for missing companions, say so
+  // (with the latest send time), instead of a due time that has already passed.
+  if (mode === 'live' && typeof partyWaitUntil === 'function') {
+    const lead = _partyLeaderOf(c);
+    if (lead && _partyMissingCount(lead) > 0) {
+      const until = partyWaitUntil(lead, propertyData);
+      if (until && Date.now() < until.getTime()) {
+        const when = until.toLocaleString(it ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const txt = it ? `In attesa degli altri ospiti · invio entro ${when}` : `Waiting for the other guests · sends by ${when}`;
+        return ` <span data-party-waiting style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(154,107,0,0.12);color:#9a6b00;border-radius:8px;font-weight:500;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⏳ ${txt}</span>`;
+      }
+    }
   }
   // Compute due time if we can.
   let dueLabel = '';
@@ -8623,7 +8643,7 @@ function renderCheckins() {
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <span style="font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--ink-2);font-weight:600;">${it ? 'Gruppo' : 'Group'}</span>
                 <span style="font-weight:600;color:var(--ink);">${groupLabel}</span>
-                <span style="font-size:0.74rem;color:var(--ink-soft);">· ${rows.length} ${guestsWord}${arrival ? ` · ${it ? 'arrivo' : 'arrival'} ${fmtDate(arrival)}` : ''}</span>
+                <span style="font-size:0.74rem;color:var(--ink-soft);">· ${(() => { const lead = rows.find(r => ['single', 'head', 'group'].includes(r.guest_type)); const dec = lead && Number.isInteger(lead.party_size) && lead.party_size > rows.length ? lead.party_size : 0; return dec ? (it ? `<span data-party-declared>${rows.length} ospiti registrati su ${dec} dichiarati</span>` : `<span data-party-declared>${rows.length} guests registered of ${dec} declared</span>`) : `${rows.length} ${guestsWord}`; })()}${arrival ? ` · ${it ? 'arrivo' : 'arrival'} ${fmtDate(arrival)}` : ''}</span>
               </div>
               ${keyboxInput}
               ${noReceiptNote}
@@ -11326,7 +11346,7 @@ const {
   isItalianCitizenshipCode,
   pad, padNum,
   sanitizeAllogName, fmtDateIT,
-  buildLine, buildBatch, autofileDueAt,
+  buildLine, buildBatch, autofileDueAt, partyWaitUntil,
 } = window.AllogRecords;
 
 // Round 31 — country autocomplete + validation shared by the edit-checkin

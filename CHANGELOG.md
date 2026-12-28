@@ -7,6 +7,16 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — one-night stays keep the 6-hour rule while waiting for a party; the host sees why (Claude, 28 December 2026)
+
+**Reported by Daniele** (screenshot: Villa Center VIL-QQSDPM showed «1 ospite mancante» with no visible declared count; «go ahead with all three fixes. I prefer that it sends automatically rather than me»).
+
+- **Investigation (production, read-only):** the leader declared a party of 3 at 09:49 on 28 Dec; 2 are registered and the direct booking says 2. It is a one-night stay (28–29), so it must be sent within 6 hours of arrival; the group wait (PR #401) held it until 21:00 on the 29th, while the console still showed «Invio automatico: 28/12, 11:46». The only booking held at the time. A regression introduced by PR #401.
+- **Fix:**
+  - `lib/alloggiati-records.js` `partyWaitUntil`: one deadline per booking, from its leader row. One-night stays wait at most **2 hours** after they first became due (check-in time, or the property's check-in start when checked in earlier); longer stays keep 21:00 on the last day. The tick (`processPropertyAutofile`) uses it, so the next run after deploy sends VIL-QQSDPM by itself.
+  - `host-console.html`: while waiting, every row says «⏳ In attesa degli altri ospiti · invio entro …» instead of a past due time. The group header shows «2 ospiti registrati su 3 dichiarati». A tap on «1 ospite mancante» shows its explanation (phones cannot hover).
+- **Tests:** `autofile-party-wait` +2 (the Villa sequence, and a check-in the day before arrival); new `party-wait-console` (8: the deadline rule incl. late check-in and summer time, the waiting label IT/EN and its end, the tap, the header). The new checks fail on the previous code. Local `npm run test:all` **PASS 219 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+
 ### Fix — automatic Alloggiati sending waits for the whole declared party (Claude, 26 December 2026)
 
 **Asked by Daniele** («Why my latest guests have not been automatically sent?», then «go ahead with the group sending fix»).

@@ -16,6 +16,8 @@ Newest entries at the top of each section.
   - `lib/alloggiati-records.js` `partyWaitUntil`: one deadline per booking, from its leader row. One-night stays wait at most **2 hours** after they first became due (check-in time, or the property's check-in start when checked in earlier); longer stays keep 21:00 on the last day. The tick (`processPropertyAutofile`) uses it, so the next run after deploy sends VIL-QQSDPM by itself.
   - `host-console.html`: while waiting, every row says «⏳ In attesa degli altri ospiti · invio entro …» instead of a past due time. The group header shows «2 ospiti registrati su 3 dichiarati». A tap on «1 ospite mancante» shows its explanation (phones cannot hover).
 - **Tests:** `autofile-party-wait` +2 (the Villa sequence, and a check-in the day before arrival); new `party-wait-console` (8: the deadline rule incl. late check-in and summer time, the waiting label IT/EN and its end, the tap, the header). The new checks fail on the previous code. Local `npm run test:all` **PASS 219 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+- **Shipped:** CI `regression` **PASS 220 / FAIL 0 / SKIP 0**; PR #403 merged as `ef0c661`; Vercel production deployment success (11:20 UTC); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
+- **Production check (28 Dec, read-only):** the wait ended as designed. From 12:30 Rome every ten-minute run tried VIL-QQSDPM, but the portal refused the Test step with error 10 «Utente Gestore di Appartamenti, Utilizzare i metodi appropriati». Villa Center's account is an apartment-manager account, which WelcomeBnB does not support; the property has never filed automatically. **Not sent:** the 2 guests must be filed by hand on Alloggiati Web. Support is planned as Round 92 (`PLAN_round92_alloggiati_apartment_manager.md`, pending Daniele's confirmation).
 
 ### Fix — automatic Alloggiati sending waits for the whole declared party (Claude, 26 December 2026)
 
@@ -2087,6 +2089,7 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
+| 92 | Alloggiati «Gestore di Appartamenti» accounts are sent automatically | `PLAN_round92_alloggiati_apartment_manager.md` | pending — awaiting Daniele's confirmation |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 

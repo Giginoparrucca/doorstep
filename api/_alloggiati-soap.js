@@ -237,32 +237,44 @@ export async function authenticationTest({ utente, token }, opts = {}) {
 // even when a row is valid it emits an entry with esito=true. If the
 // count doesn't match input we still return what came back — the
 // caller can flag the mismatch.
-export async function test({ utente, token, rows }, opts = {}) {
+// Round 92 — apartment-manager accounts use GestioneAppartamenti_Test/_Send
+// with the portal flat number (IdAppartamento, after ElencoSchedine as in the
+// WSDL). Without apartmentId the structure envelope is unchanged.
+function _apartmentArgs(op, apartmentId) {
+  if (apartmentId === undefined || apartmentId === null) return { method: op, idXml: '' };
+  const id = Number(apartmentId);
+  if (!Number.isInteger(id) || id <= 0) throw Object.assign(new Error(`${op}: invalid apartment number`), { code: 'apartment_not_chosen' });
+  return { method: `GestioneAppartamenti_${op}`, idXml: `<IdAppartamento>${id}</IdAppartamento>` };
+}
+
+export async function test({ utente, token, rows, apartmentId }, opts = {}) {
   if (!utente || !token) throw new Error('test: missing utente/token');
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error('test: rows must be a non-empty array');
   }
+  const { method, idXml } = _apartmentArgs('Test', apartmentId);
   const rowsXml = rows.map(r => `<string>${xmlEscape(r)}</string>`).join('');
   const body =
     `<?xml version="1.0" encoding="utf-8"?>` +
     `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` +
       `<soap:Body>` +
-        `<Test xmlns="${SOAP_NS}">` +
+        `<${method} xmlns="${SOAP_NS}">` +
           `<Utente>${xmlEscape(utente)}</Utente>` +
           `<token>${xmlEscape(token)}</token>` +
           `<ElencoSchedine>${rowsXml}</ElencoSchedine>` +
-        `</Test>` +
+          idXml +
+        `</${method}>` +
       `</soap:Body>` +
     `</soap:Envelope>`;
   // Test can be slower than the auth calls (portal validates each row),
   // so give it a bit more headroom before AbortController fires.
   const xml = await postSoap({
-    soapAction: `${SOAP_NS}/Test`,
+    soapAction: `${SOAP_NS}/${method}`,
     body,
     timeoutMs: opts.timeoutMs || 15000,
     onResponse: opts.onResponse,
   });
-  const overallResult = interpretResult(xml, 'TestResult');
+  const overallResult = interpretResult(xml, `${method}Result`);
   if (overallResult.shapeUnknown) {
     const err = new Error(overallResult.erroreDes || 'Unrecognized Alloggiati Test response');
     err.code = 'unrecognized_response';
@@ -293,32 +305,34 @@ export async function test({ utente, token, rows }, opts = {}) {
 // EsitoOperazioneServizio per input row, in order). Returns
 //   { overall: {...}, perRow: [...] }
 // same as test(). The caller decides how to act on partial success.
-export async function send({ utente, token, rows }, opts = {}) {
+export async function send({ utente, token, rows, apartmentId }, opts = {}) {
   if (!utente || !token) throw new Error('send: missing utente/token');
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error('send: rows must be a non-empty array');
   }
+  const { method, idXml } = _apartmentArgs('Send', apartmentId);
   const rowsXml = rows.map(r => `<string>${xmlEscape(r)}</string>`).join('');
   const body =
     `<?xml version="1.0" encoding="utf-8"?>` +
     `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` +
       `<soap:Body>` +
-        `<Send xmlns="${SOAP_NS}">` +
+        `<${method} xmlns="${SOAP_NS}">` +
           `<Utente>${xmlEscape(utente)}</Utente>` +
           `<token>${xmlEscape(token)}</token>` +
           `<ElencoSchedine>${rowsXml}</ElencoSchedine>` +
-        `</Send>` +
+          idXml +
+        `</${method}>` +
       `</soap:Body>` +
     `</soap:Envelope>`;
   const xml = await postSoap({
-    soapAction: `${SOAP_NS}/Send`,
+    soapAction: `${SOAP_NS}/${method}`,
     body,
     // Send is comparable to Test in wall time but takes a bit longer
     // because it commits — give it more headroom.
     timeoutMs: opts.timeoutMs || 20000,
     onResponse: opts.onResponse,
   });
-  const overallResult = interpretResult(xml, 'SendResult');
+  const overallResult = interpretResult(xml, `${method}Result`);
   if (overallResult.shapeUnknown) {
     const err = new Error(overallResult.erroreDes || 'Unrecognized Alloggiati Send response');
     err.code = 'unrecognized_response';

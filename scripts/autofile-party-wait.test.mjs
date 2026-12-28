@@ -25,7 +25,7 @@ async function tick(nowIso, rows) {
   const sends = [];
   const RealDate = Date;
   class Clock extends RealDate { constructor(...a) { super(...(a.length ? a : [nowIso])); } static now() { return new RealDate(nowIso).getTime(); } }
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }), /* Round 92 Phase 3: a structure account */
     supabaseAuthHeaders, console: { warn() {}, error() {}, log() {} }, Date: Clock, Set, Map, encodeURIComponent, decodeURIComponent,
     createFilingEvidence, logFiling: async () => {}, redactSupport: v => v,
     AllogRecords: { ...AllogRecords, buildBatch: list => ({ lines: list.map(r => 'LINE-' + r.id.slice(-2)), rowMeta: list.map(r => ({ checkin_id: r.id })), warnings: [] }) },

@@ -30,7 +30,7 @@ function makeWorker(nowIso, db, hooks = {}) {
   const RealDate = Date;
   class Clock extends RealDate { constructor(...a) { super(...(a.length ? a : [nowIso])); } static now() { return new RealDate(nowIso).getTime(); } }
   const pick = (r, cols) => Object.fromEntries(cols.map(c => [c, r[c]]));
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }), /* Round 92 Phase 3: a structure account */
     supabaseAuthHeaders, console: { warn() {}, error() {}, log() {} }, Date: Clock, Set, Map, encodeURIComponent, decodeURIComponent,
     createFilingEvidence, logFiling: async () => {}, redactSupport: v => v,
     AllogRecords: { ...AllogRecords, buildBatch: list => ({ lines: list.map(r => 'LINE-' + r.id.slice(-2)), rowMeta: list.map(r => ({ checkin_id: r.id })), warnings: [] }) },

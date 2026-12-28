@@ -127,13 +127,25 @@ this public repository). Overview: `docs/AUDIT_PIPELINE.md`.
 2. Auto-merge is only for contained fixes, after the required `regression`
    check. Database migrations, dependencies, deployment or security
    configuration, authentication/admin/permission code, legal texts, deletions
-   and large or ambiguous changes are opened but held for Daniele. CI workflows
+   and large or ambiguous changes are opened but held for review. CI workflows
    (`.github/`) and agent settings (`.claude/`) are never changed by a repair.
+   Since 28 December 2026 Daniele wants audit findings executed automatically
+   («I need you to execute on the audit findings automatically»): an agent
+   session (the daily scheduled review, or any session that sees one) reviews a
+   held `audit-fix/*` PR in his place. It reads the whole diff and the new
+   test, checks that it fixes only the named finding and keeps the project
+   rules, and requires `regression` green on the PR head. If sound, it merges
+   (squash, pinned head SHA) and runs the verification in item 5. Still left
+   for Daniele: a PR that adds a `supabase/migrations/*.sql` file (production
+   database changes need his «ready»), legal texts (`legal/`, terms, privacy),
+   anything that widens access or permissions, and any PR the review finds
+   unsound or red. Those stay open, and the reason is recorded in CHANGELOG.
 3. Public text (PR, commit, CHANGELOG) names the finding ID, severity and a
    plain summary only: no exploit steps, payloads, evidence quotes, URLs,
    tokens or personal data.
 4. A human or agent session that sees an open `audit-fix/*` PR does not take it
-   over, rebase it or close it unless Daniele asks; the private tracker owns it.
+   over, rebase it, edit it or close it unless Daniele asks; the private tracker
+   owns it. Reviewing and merging it as in item 2 is not a takeover.
    Rounds keep their own branches and CHANGELOG entries as before.
 5. A finding is resolved only after code verification (`regression` green on
    the merge commit in main) and deployment verification (Vercel deployment,

@@ -458,10 +458,24 @@ async function processPropertyAutofile(prop) {
         }
       }
       if (incomplete.size > 0) {
+        // 28 Dec 2026: one deadline per booking, from its leader row (one-night
+        // stays wait at most 2 hours — the 6-hour rule; longer stays until 21:00).
+        const waitUntil = new Map();
+        for (const code of incomplete) {
+          const rows = dueNow.filter(r => r.booking_code === code);
+          const lead = rows.find(r => ['single', 'head', 'group'].includes(r.guest_type)) || rows[0];
+          if (!lead) continue;
+          let until = AllogRecords.partyWaitUntil ? AllogRecords.partyWaitUntil(lead, { checkin_time: prop.checkin_time }) : null;
+          if (!until && AllogRecords.portalWindowCloseAt) {
+            const close = AllogRecords.portalWindowCloseAt(lead.arrival_date);
+            if (close) until = new Date(close.getTime() - PARTY_WAIT_MARGIN_MS);
+          }
+          waitUntil.set(code, until);
+        }
         const waiting = dueNow.filter(r => {
           if (!incomplete.has(r.booking_code)) return false;
-          const close = AllogRecords.portalWindowCloseAt && AllogRecords.portalWindowCloseAt(r.arrival_date);
-          return !close || now.getTime() < close.getTime() - PARTY_WAIT_MARGIN_MS;
+          const until = waitUntil.get(r.booking_code);
+          return !until || now.getTime() < until.getTime();
         });
         if (waiting.length) {
           const held = new Set(waiting.map(r => r.id));

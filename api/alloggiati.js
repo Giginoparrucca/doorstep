@@ -427,15 +427,36 @@ async function processPropertyAutofile(prop) {
   {
     const codes = Array.from(new Set(dueNow.map(r => r.booking_code).filter(Boolean)));
     if (codes.length > 0) {
-      let partyRows = [];
+      let partyRows = null;
       try {
         partyRows = await sbGet(
           `checkins?property_id=eq.${encodeURIComponent(prop.id)}` +
           `&booking_code=in.(${encodeURIComponent(codes.map(b => `"${b}"`).join(','))})` +
-          '&is_test=eq.false&deleted_at=is.null&select=booking_code,guest_type,party_size&limit=1000'
+          '&is_test=eq.false&deleted_at=is.null&select=id,booking_code,guest_type,party_size,alloggiati_status,autofile_excluded,arrival_date&limit=1000'
         );
       } catch (e) { console.warn('[autofile_tick] party lookup failed:', e.message); }
-      const incomplete = new Set(partyIncompleteCodes(Array.isArray(partyRows) ? partyRows : []));
+      // A failed lookup is not an empty (complete) party: a booking whose own
+      // due rows do not prove it complete waits (until the same 21:00 fallback),
+      // with a visible error, and is retried on the next tick.
+      const lookupFailed = !Array.isArray(partyRows);
+      const incomplete = new Set(lookupFailed
+        ? codes.filter(c => !partyCompleteFromRows(dueNow.filter(r => r.booking_code === c)))
+        : partyIncompleteCodes(partyRows));
+      // A companion registered after the candidate read is in the roster but
+      // not in this tick's batch: never send the stale subset; the next tick
+      // reads the whole party again.
+      if (!lookupFailed) {
+        const candidateIds = new Set(candidates.map(r => r.id));
+        const stale = new Set(partyRows.filter(r => r.id && !candidateIds.has(r.id) && !r.autofile_excluded &&
+          !['filed', 'filing', 'correction', 'uncertain'].includes(r.alloggiati_status) &&
+          (r.arrival_date === today || r.arrival_date === yesterday)).map(r => r.booking_code));
+        if (stale.size > 0) {
+          const before = dueNow.length;
+          dueNow.splice(0, dueNow.length, ...dueNow.filter(r => !stale.has(r.booking_code)));
+          summary.party_roster_changed = (summary.party_roster_changed || 0) + (before - dueNow.length);
+          if (dueNow.length === 0) return summary;
+        }
+      }
       if (incomplete.size > 0) {
         const waiting = dueNow.filter(r => {
           if (!incomplete.has(r.booking_code)) return false;
@@ -446,6 +467,13 @@ async function processPropertyAutofile(prop) {
           const held = new Set(waiting.map(r => r.id));
           dueNow.splice(0, dueNow.length, ...dueNow.filter(r => !held.has(r.id)));
           summary.party_waiting = (summary.party_waiting || 0) + waiting.length;
+          if (lookupFailed) {
+            summary.errors++;
+            try {
+              await sbPatch(`checkins?id=in.(${encodeURIComponent(waiting.map(r => `"${r.id}"`).join(','))})`,
+                { autofile_last_attempt_at: new Date().toISOString(), autofile_last_error: 'party_lookup_failed' });
+            } catch (e) { console.warn('[autofile_tick] party-lookup stamp failed:', e.message); }
+          }
         }
         if (dueNow.length === 0) return summary;
       }
@@ -1220,6 +1248,12 @@ export function partyIncompleteCodes(rows) {
     if (main && Number.isInteger(main.party_size) && main.party_size > list.length) out.push(code);
   }
   return out;
+}
+// Without the roster: a booking is known complete only when its leader is in
+// these rows and declared no more people than the rows present.
+export function partyCompleteFromRows(rows) {
+  const main = (rows || []).find(r => ['single', 'head', 'group'].includes(r.guest_type));
+  return !!main && (!Number.isInteger(main.party_size) || main.party_size <= rows.length);
 }
 
 async function _sendAutofileAlert(prop, kind, texts) {

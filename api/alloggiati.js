@@ -1247,7 +1247,22 @@ export async function loadApartmentContext(propertyId, deps = {}) {
   const rooms = await get(`property_rooms?property_id=eq.${enc}&deleted_at=is.null&select=id,alloggiati_apartment_id`);
   const byRoom = new Map((Array.isArray(rooms) ? rooms : []).filter(r => r.alloggiati_apartment_id).map(r => [r.id, Number(r.alloggiati_apartment_id)]));
   const def = Array.isArray(props) && props[0] && props[0].alloggiati_apartment_id ? Number(props[0].alloggiati_apartment_id) : null;
-  return { apartments: true, flatOf: row => (row && row.room_id && byRoom.get(row.room_id)) || def };
+  // Phase 4 (Villa Center): check-in rows often carry no room; the booking's
+  // reservation does. A guest whose room is unknown while some rooms have their
+  // own flat is held (never sent under a guessed flat).
+  const resRoom = new Map();
+  if (byRoom.size) {
+    const since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const res = await get(`ota_reservations?property_id=eq.${enc}&deleted_at=is.null&room_id=not.is.null&checkout_date=gte.${since}&select=booking_code,room_id&limit=2000`);
+    for (const r of Array.isArray(res) ? res : []) if (r.booking_code && !resRoom.has(r.booking_code)) resRoom.set(r.booking_code, r.room_id);
+  }
+  const flatOf = row => {
+    const roomId = (row && row.room_id) || (row && row.booking_code && resRoom.get(row.booking_code)) || null;
+    if (roomId && byRoom.has(roomId)) return byRoom.get(roomId);
+    if (!roomId && byRoom.size) return null;
+    return def;
+  };
+  return { apartments: true, flatOf };
 }
 async function maybeFireApartmentAccountAlert(prop) {
   try {
@@ -1692,6 +1707,13 @@ export default async function handler(req, res) {
       } else {
         await sbPatch(`properties?id=eq.${encodeURIComponent(propertyId)}`, { alloggiati_apartment_id: apartmentId });
       }
+      // Phase 4: guests held for the account type are picked up by the next run.
+      if (apartmentId !== null) {
+        try {
+          await sbPatch(`checkins?property_id=eq.${encodeURIComponent(propertyId)}&alloggiati_status=eq.pending&autofile_last_error=in.(apartment_manager_account,apartment_not_chosen)`,
+            { autofile_last_error: null });
+        } catch (e) { console.warn('[alloggiati] set_apartment: release held guests failed:', e.message); }
+      }
       return res.status(200).json({ ok: true, apartment_id: apartmentId, room_id: roomId });
     } catch (e) {
       console.error('[alloggiati] set_apartment failed:', e.message);
@@ -1859,7 +1881,7 @@ export default async function handler(req, res) {
       // guests fits well within PostgREST's limits.
       const inList = idList.map(x => `"${x}"`).join(',');
       const ownRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at,alloggiati_status,filed_at,room_id`,
+        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at,alloggiati_status,filed_at,room_id,booking_code`,
         { headers: { ...supabaseAuthHeaders(SERVICE_KEY) } },
       );
       if (!ownRes.ok) throw new Error(`checkins lookup ${ownRes.status}`);

@@ -8281,7 +8281,7 @@ function _renderAutofileRowChip(c, it) {
   const err = c.autofile_last_error;
   // Round 92: an apartment-manager Alloggiati account needs its portal flat
   // (Settings → Alloggiati Web); once chosen, the next run sends.
-  if ((err === 'apartment_manager_account' || err === 'apartment_not_chosen') && !propertyData?.alloggiati_apartment_id) {
+  if (err === 'apartment_not_chosen' || (err === 'apartment_manager_account' && !propertyData?.alloggiati_apartment_id)) {
     const t = it ? 'In attesa: account «Gestore di Appartamenti» — scegli l\'appartamento in Impostazioni → Alloggiati Web'
                  : 'Waiting: «Gestore di Appartamenti» account — choose the flat in Settings → Alloggiati Web';
     return ` <span data-apartment-account style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:500;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⚠ ${t}</span>`;
@@ -10323,7 +10323,8 @@ function renderAlloggiatiApartmentPicker(d, it) {
   const none = it
     ? 'Nessun appartamento trovato sull\'account. Aggiungilo sul portale Alloggiati, poi premi «Verifica di nuovo».'
     : 'No flats found on the account. Add it on the Alloggiati portal, then press «Verify again».';
-  const missing = !d.apartment_id
+  const anyRoomFlat = (Array.isArray(d.rooms) ? d.rooms : []).some(r => r.alloggiati_apartment_id);
+  const missing = !d.apartment_id && !anyRoomFlat
     ? `<div data-apartment-missing style="margin-top:6px;font-size:0.78rem;color:#b03939;">${safe(it ? '⚠ Finché non scegli l\'appartamento, gli ospiti non possono essere inviati.' : '⚠ Until you choose the flat, guests cannot be sent.')}</div>` : '';
   const rooms = (Array.isArray(d.rooms) ? d.rooms : []).map(r => `
       <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:0.8rem;">

@@ -15,7 +15,7 @@ Newest entries at the top of each section.
 - **Fix:**
   - `lib/alloggiati-records.js` `partyWaitUntil`: one deadline per booking, from its leader row. One-night stays wait at most **2 hours** after they first became due (check-in time, or the property's check-in start when checked in earlier); longer stays keep 21:00 on the last day. The tick (`processPropertyAutofile`) uses it, so the next run after deploy sends VIL-QQSDPM by itself.
   - `host-console.html`: while waiting, every row says «⏳ In attesa degli altri ospiti · invio entro …» instead of a past due time. The group header shows «2 ospiti registrati su 3 dichiarati». A tap on «1 ospite mancante» shows its explanation (phones cannot hover).
-- **Tests:** `autofile-party-wait` +2 (the Villa sequence, and a check-in the day before arrival); new `party-wait-console` (8: the deadline rule incl. late check-in and summer time, the waiting label IT/EN and its end, the tap, the header). The new checks fail on the previous code.
+- **Tests:** `autofile-party-wait` +2 (the Villa sequence, and a check-in the day before arrival); new `party-wait-console` (8: the deadline rule incl. late check-in and summer time, the waiting label IT/EN and its end, the tap, the header). The new checks fail on the previous code. Local `npm run test:all` **PASS 219 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
 
 ### Fix — automatic Alloggiati sending waits for the whole declared party (Claude, 26 December 2026)
 

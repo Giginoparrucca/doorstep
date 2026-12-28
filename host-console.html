@@ -10324,7 +10324,7 @@ function renderAlloggiatiApartmentPicker(d, it) {
   const rooms = (Array.isArray(d.rooms) ? d.rooms : []).map(r => `
       <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:0.8rem;">
         <span style="min-width:120px;">${safe(r.name || '')}</span>
-        <select data-apartment-room="${safe(r.id)}" onchange="setAlloggiatiApartment(this, '${safe(r.id)}')" style="font-size:0.8rem;">
+        <select data-apartment-room="${safe(r.id)}" onchange="setAlloggiatiApartment(this, this.dataset.apartmentRoom)" style="font-size:0.8rem;">
           <option value="">${safe(it ? 'come la struttura' : 'same as the property')}</option>${flats.map(a => `<option value="${Number(a.id)}"${Number(r.alloggiati_apartment_id) === Number(a.id) ? ' selected' : ''}>${safe(String(a.id))}${a.description ? ' · ' + safe(a.description) : ''}</option>`).join('')}
         </select>
       </label>`).join('');

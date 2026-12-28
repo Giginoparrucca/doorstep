@@ -1398,11 +1398,10 @@ export default async function handler(req, res) {
 
   if (action.startsWith('support_')) return await handleAlloggiatiSupport(req, res, { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, serviceKey: SERVICE_KEY, get: sbGet, allog: AllogRecords, decrypt: decryptCredentials, generateToken, authenticationTest, test: soapTest, readiness: () => readinessReport({ get: sbGet }) });
 
-  const owner = await resolveHostAndProperty(req, propertyId, { allowAdmin: action === 'status' || action === 'set_apartment' });
+  const owner = await resolveHostAndProperty(req, propertyId, { allowAdmin: action === 'status' });
   if (owner.error) return res.status(owner.error.status).json(owner.error.body);
   // Round 67 Phase 5 — an admin reading another host's connection status.
-  if (owner.admin && action === 'set_apartment') await auditAfter({ actorId: owner.hostId, action: 'alloggiati_admin_set_apartment', targetTable: 'properties', targetId: propertyId, req, route: 'alloggiati' });
-  if (owner.admin && action === 'status') await auditAfter({ actorId: owner.hostId, action: 'alloggiati_admin_status', targetTable: 'properties', targetId: propertyId, req, route: 'alloggiati' });
+  if (owner.admin) await auditAfter({ actorId: owner.hostId, action: 'alloggiati_admin_status', targetTable: 'properties', targetId: propertyId, req, route: 'alloggiati' });
 
   if (action === 'status') {
     try {
@@ -1412,20 +1411,24 @@ export default async function handler(req, res) {
       );
       const row = Array.isArray(rows) && rows[0];
       // Round 92: the chosen portal flat for the property and each room.
+      // Owners only: the admin view keeps reading connection metadata alone.
       let apartmentId = null, rooms = [];
-      if (row?.account_kind === 'apartments') {
+      if (row?.account_kind === 'apartments' && !owner.admin) {
         try {
           const [p] = await sbGet(`properties?id=eq.${encodeURIComponent(propertyId)}&select=alloggiati_apartment_id&limit=1`);
           apartmentId = p?.alloggiati_apartment_id ?? null;
           rooms = await sbGet(`property_rooms?property_id=eq.${encodeURIComponent(propertyId)}&deleted_at=is.null&select=id,name,alloggiati_apartment_id&order=sort_order.asc`);
         } catch (e) { console.warn('[alloggiati] status: apartment lookup failed:', e.message); }
       }
-      return res.status(200).json({
+      const apartmentFields = owner.admin ? {} : {
         account_kind:      row?.account_kind || null,
         apartments:        Array.isArray(row?.apartments) ? row.apartments : [],
         apartments_read_at: row?.apartments_read_at || null,
         apartment_id:      apartmentId,
         rooms:             Array.isArray(rooms) ? rooms : [],
+      };
+      return res.status(200).json({
+        ...apartmentFields,
         configured:        !!row,
         verified_at:       row?.verified_at || null,
         wskey_expires_at:  row?.wskey_expires_at || null,
@@ -1622,7 +1625,8 @@ export default async function handler(req, res) {
 
   if (action === 'set_apartment') {
     // Round 92 Phase 2 — which portal flat this property (or one of its rooms)
-    // is. Checked against the account's own list when one was read.
+    // is. Owner only (like save/verify). Checked against the account's own
+    // list when one was read.
     const raw = body.apartment_id;
     const apartmentId = raw === null || raw === '' || raw === undefined ? null : Number(raw);
     if (apartmentId !== null && !(Number.isInteger(apartmentId) && apartmentId > 0 && apartmentId < 1e9)) {

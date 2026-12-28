@@ -42,11 +42,18 @@ await ok('without a flat number the structure envelope is byte-identical to befo
   } finally { globalThis.fetch = orig; }
 });
 const ROOM = '22222222-2222-4222-8222-222222222222';
-const fakeGet = ({ kind, prop, rooms }) => async q => q.startsWith('host_alloggiati_credentials?') ? [{ account_kind: kind }]
-  : q.startsWith('properties?') ? [{ alloggiati_apartment_id: prop }] : q.startsWith('property_rooms?') ? rooms : [];
+const fakeGet = ({ kind, prop, rooms, reservations = [] }) => async q => q.startsWith('host_alloggiati_credentials?') ? [{ account_kind: kind }]
+  : q.startsWith('properties?') ? [{ alloggiati_apartment_id: prop }] : q.startsWith('property_rooms?') ? rooms : q.startsWith('ota_reservations?') ? reservations : [];
 await ok('loadApartmentContext: room flat, else the property flat; structure accounts have none', async () => {
-  const a = await loadApartmentContext('p', { get: fakeGet({ kind: 'apartments', prop: 123, rooms: [{ id: ROOM, alloggiati_apartment_id: 456 }] }) });
-  assert.equal(a.apartments, true); assert.equal(a.flatOf({ room_id: ROOM }), 456); assert.equal(a.flatOf({ room_id: null }), 123); assert.equal(a.flatOf({}), 123);
+  const a = await loadApartmentContext('p', { get: fakeGet({ kind: 'apartments', prop: 123, rooms: [{ id: ROOM, alloggiati_apartment_id: 456 }, { id: 'room-no-flat', alloggiati_apartment_id: null }],
+    reservations: [{ booking_code: 'FICTIONAL-R', room_id: ROOM }] }) });
+  assert.equal(a.apartments, true); assert.equal(a.flatOf({ room_id: ROOM }), 456);
+  // Phase 4 (Villa Center): the check-in carries no room, its booking does.
+  assert.equal(a.flatOf({ room_id: null, booking_code: 'FICTIONAL-R' }), 456, 'flat from the booking room');
+  assert.equal(a.flatOf({ room_id: null, booking_code: 'FICTIONAL-UNKNOWN' }), null, 'unknown room while rooms have flats: held, never a guessed flat');
+  assert.equal(a.flatOf({ room_id: 'room-no-flat' }), 123, 'a room without its own flat uses the property flat');
+  const only = await loadApartmentContext('p', { get: fakeGet({ kind: 'apartments', prop: 123, rooms: [{ id: ROOM, alloggiati_apartment_id: null }] }) });
+  assert.equal(only.flatOf({}), 123, 'no room flats: the property flat for everyone');
   const b = await loadApartmentContext('p', { get: fakeGet({ kind: 'apartments', prop: null, rooms: [] }) }); assert.equal(b.flatOf({}), null);
   const c = await loadApartmentContext('p', { get: fakeGet({ kind: 'structure', prop: 123, rooms: [] }) }); assert.equal(c.apartments, false);
   const d = await loadApartmentContext('p', { get: async () => [] }); assert.equal(d.apartments, false, 'no credentials row');
@@ -76,6 +83,7 @@ async function tick(rows, ctxData, propExtra = {}) {
       if (q.startsWith('host_alloggiati_credentials?') && q.includes('select=account_kind')) return [{ account_kind: ctxData.kind }];
       if (q.startsWith('properties?')) return [{ alloggiati_apartment_id: ctxData.prop }];
       if (q.startsWith('property_rooms?')) return ctxData.rooms || [];
+      if (q.startsWith('ota_reservations?')) return ctxData.reservations || [];
       if (q.startsWith('checkins?') && q.includes('select=id,booking_code,guest_type,party_size')) return rows;
       if (q.startsWith('checkins?') && q.includes('alloggiati_status=eq.filed')) return [];
       if (q.startsWith('checkins?')) return rows;
@@ -141,8 +149,17 @@ await ok('manual «Invia» and validate: one flat per send, clear refusals; cons
   const row = { ...base, id: 'x', guest_type: 'single', autofile_last_error: 'apartment_not_chosen' };
   assert.match(c._renderAutofileRowChip(row, true), /scegli l'appartamento in Impostazioni → Alloggiati Web/);
   c.propertyData.alloggiati_apartment_id = 123;
-  assert.doesNotMatch(c._renderAutofileRowChip(row, true), /data-apartment-account/, 'once chosen, the usual chip');
+  assert.doesNotMatch(c._renderAutofileRowChip({ ...row, autofile_last_error: 'apartment_manager_account' }, true), /data-apartment-account/, 'once chosen, the usual chip');
   assert.match(c._sendRefusalMessage({ error_code: 'mixed_apartments' }, true), /inviali un appartamento alla volta/);
   assert.match(c._sendRefusalMessage({ error_code: 'apartment_not_chosen' }, false), /first choose which portal flat this property is in Settings → Alloggiati Web/);
+});
+await ok('Villa Center sequence: check-ins without a room, booking in a room with its flat → sent under that flat; a booking of an unknown room is held', async () => {
+  const rows = [{ ...base, id: id(8), booking_code: 'FICTIONAL-V', guest_type: 'head', party_size: 2, room_id: null },
+    { ...base, id: id(9), booking_code: 'FICTIONAL-V', guest_type: 'member', room_id: null },
+    { ...base, id: id(10), booking_code: 'FICTIONAL-X', guest_type: 'single', party_size: 1, room_id: null }];
+  const r = await tick(rows, { kind: 'apartments', prop: null, rooms: [{ id: ROOM, alloggiati_apartment_id: 5 }], reservations: [{ booking_code: 'FICTIONAL-V', room_id: ROOM }] });
+  const sends = r.calls.filter(c => c[0] === 'send');
+  assert.deepEqual(sends.map(c => [c[1], c[2]]), [[5, ['LINE-08', 'LINE-09']]]);
+  assert.ok(r.patches.some(p => p.patch.autofile_last_error === 'apartment_not_chosen' && p.q.includes(id(10))), 'unknown room held');
 });
 console.log(`PASS round92 apartment send (Phase 3): ${passes} checks — GestioneAppartamenti_Test/_Send with IdAppartamento; structure envelope byte-identical; flat per room/property; held without a flat; one flat per run; manual send/validate refusals; console wording`);

@@ -63,6 +63,10 @@ globalThis.fetch = async (url, opts = {}) => {
     if (method === 'PATCH') { rows.forEach(r => Object.assign(r, body)); return json(rows); }
     return json(rows);
   }
+  if (u.pathname.endsWith('/checkins') && method === 'PATCH') {
+    assert.equal(q.get('alloggiati_status'), 'eq.pending'); assert.equal(q.get('autofile_last_error'), 'in.(apartment_manager_account,apartment_not_chosen)');
+    assert.deepEqual(body, { autofile_last_error: null }); state.released = true; return json([]);
+  }
   if (u.pathname.endsWith('/admin_access_events') || u.pathname.includes('/rpc/')) return json([]);
   return json([]);
 };
@@ -89,7 +93,10 @@ await ok('set_apartment: a flat of the account is saved for the property and for
   assert.equal(r.statusCode, 200); assert.equal(state.prop.alloggiati_apartment_id, 123);
   r = await call('set_apartment', { apartment_id: '456', room_id: ROOM });
   assert.equal(r.statusCode, 200); assert.equal(state.rooms[0].alloggiati_apartment_id, 456);
+  assert.ok(state.released, 'Phase 4: guests held for the account type are released for the next run');
+  state.released = false;
   r = await call('set_apartment', { apartment_id: null, room_id: ROOM });
+  assert.equal(state.released, false, 'clearing a flat releases nothing');
   assert.equal(r.statusCode, 200); assert.equal(state.rooms[0].alloggiati_apartment_id, null);
   assert.equal((await call('status', {})).body.apartment_id, 123);
 });

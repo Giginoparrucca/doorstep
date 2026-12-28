@@ -22,7 +22,7 @@ assert.ok(begin > 0 && end > begin, 'send branch found');
 const branch = api.slice(begin, end).replace(/\n  \}\s*$/, '');
 async function runBranch(scenario) {
   const calls = [], patches = []; let sent = 0, tested = 0;
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ manualApartmentId: null, loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }),
     console: { warn() {}, error() {} }, Date, Array, Set, JSON, encodeURIComponent, String, Number,
     randomUUID: () => 'token-1', propertyId: P, rowsIn: [{ checkin_ids: [A] }, { checkin_ids: [B] }], checkinIdsFlat: [A, B], lines: ['X'.repeat(168), 'Y'.repeat(168)],
     owner: { hostId: 'host' }, redactSupport: v => v, logFiling: async () => {},
@@ -70,7 +70,7 @@ await ok('after Send started: success → filed (reservation cleared); refused b
     assert.equal(r.sent, 1, sc); assert.deepEqual(r.calls.slice(-1), ['finish_send_claim:uncertain'], sc);
     assert.equal(r.calls.filter(c => c.startsWith('finish')).length, 1, 'finished once');
   }
-  assert.ok(api.indexOf("mark_send_started', { p_property: propertyId") < api.indexOf("evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: lines }"), 'start recorded before the manual Send');
+  assert.ok(api.indexOf("mark_send_started', { p_property: propertyId") < api.indexOf("evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: lines, apartmentId: manualApartmentId }"), 'start recorded before the manual Send');
 });
 
 // ── (2) the real handler ──

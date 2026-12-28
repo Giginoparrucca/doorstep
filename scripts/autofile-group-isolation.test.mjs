@@ -26,7 +26,7 @@ async function run({ warnOn = [], rejectOn = [], rejectOnRetest = [] } = {}) {
   const patches = [], tests = [], sends = [], released = [];
   const RealDate = Date;
   class Clock extends RealDate { constructor(...a) { super(...(a.length ? a : ['2026-10-26T03:00:00Z'])); } static now() { return new Clock().getTime(); } }
-  const context = vm.createContext({
+  const context = vm.createContext({ loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }), /* Round 92 Phase 3: a structure account */
     supabaseAuthHeaders, console: { warn() {}, error() {} }, Date: Clock, Set, Map, encodeURIComponent,
     createFilingEvidence, logFiling: async () => {}, redactSupport: v => v,
     AllogRecords: {

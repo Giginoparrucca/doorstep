@@ -59,7 +59,7 @@ async function tick(nowIso, rows, prop) {
   const tests = [], alerts = [], stamps = [], logs = [];
   const RealDate = Date;
   class Clock extends RealDate { constructor(...a) { super(...(a.length ? a : [nowIso])); } static now() { return new RealDate(nowIso).getTime(); } }
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }), /* Round 92 Phase 3: a structure account */
     supabaseAuthHeaders, console: { warn() {}, error() {}, log() {} }, Date: Clock, Intl, Set, Map, encodeURIComponent, decodeURIComponent,
     createFilingEvidence, logFiling: async l => { logs.push(l); }, redactSupport: v => v,
     AllogRecords: { ...AllogRecords, buildBatch: list => ({ lines: list.map(r => 'LINE-' + r.id.slice(-2)), rowMeta: list.map(r => ({ checkin_id: r.id })), warnings: [] }) },
@@ -95,7 +95,8 @@ await ok('the tick: an apartment account marks the guests once, alerts once, nev
   assert.equal(r.tests.length, 1); assert.deepEqual(r.stamps, ['apartment_manager_account']);
   assert.equal(r.logs.at(-1).outcome, 'apartment_account_unsupported');
   assert.equal(r.alerts.length, 1); assert.equal(r.alerts[0].kind, 'apartment_account');
-  assert.match(r.alerts[0].texts.it, /account «Gestore di Appartamenti».*Non è stato inviato nulla: invia a mano gli ospiti di oggi su Alloggiati Web\./);
+  // Phase 3 wording: the host is pointed to the flat picker.
+  assert.match(r.alerts[0].texts.it, /account «Gestore di Appartamenti»\. Scegli quale appartamento del portale è questa struttura in Impostazioni → Alloggiati Web/);
   // the next ten-minute runs: not retried, no second alert
   for (const t of ['2026-12-28T11:40:00Z', '2026-12-28T15:00:00Z']) {
     const n = await tick(t, rows, prop); assert.equal(n.tests.length, 0, 'not retried at ' + t); assert.equal(n.alerts.length, 0);
@@ -108,11 +109,11 @@ await ok('the tick: an apartment account marks the guests once, alerts once, nev
 await ok('console: the row chip and the «Invia» refusal say it in plain words (IT/EN)', async () => {
   const hc = fs.readFileSync(new URL('../host-console.html', import.meta.url), 'utf8');
   function hcFn(name) { const i = hc.indexOf('function ' + name + '('); let e = hc.indexOf('\n}', i); while (e > 0) { const t = hc.slice(i, e + 2); try { new vm.Script(t); return t; } catch { e = hc.indexOf('\n}', e + 2); } } throw Error(name); }
-  const ctx = vm.createContext({ propertyData: { alloggiati_autofile_mode: 'live' }, allCheckins: [], _isLateRow: () => false, _lateFilingButton: () => '', partyWaitUntil: () => null, autofileDueAt: () => null });
+  const ctx = vm.createContext({ loadApartmentContext: async () => ({ apartments: false, flatOf: () => null }), /* Round 92 Phase 3: a structure account */ propertyData: { alloggiati_autofile_mode: 'live' }, allCheckins: [], _isLateRow: () => false, _lateFilingButton: () => '', partyWaitUntil: () => null, autofileDueAt: () => null });
   vm.runInContext(['_partyLeaderOf', '_partyMissingCount', '_renderAutofileRowChip', '_sendRefusalMessage'].map(hcFn).join('\n'), ctx);
   const row = { ...one, id: 'x', guest_type: 'single', autofile_last_error: 'apartment_manager_account' };
-  assert.match(ctx._renderAutofileRowChip(row, true), /data-apartment-account[\s\S]*account «Gestore di Appartamenti» non ancora supportato — invia a mano su Alloggiati Web/);
-  assert.match(ctx._renderAutofileRowChip(row, false), /«Gestore di Appartamenti» account not supported yet — file by hand on Alloggiati Web/);
-  assert.match(ctx._sendRefusalMessage({ error_code: 'apartment_manager_account' }, true), /Non è stato inviato nulla: invia gli ospiti a mano su Alloggiati Web\./);
+  assert.match(ctx._renderAutofileRowChip(row, true), /data-apartment-account[\s\S]*account «Gestore di Appartamenti» — scegli l(?:'|&#39;)appartamento in Impostazioni → Alloggiati Web/);
+  assert.match(ctx._renderAutofileRowChip(row, false), /«Gestore di Appartamenti» account — choose the flat in Settings → Alloggiati Web/);
+  assert.match(ctx._sendRefusalMessage({ error_code: 'apartment_manager_account' }, true), /scegli prima quale appartamento del portale è questa struttura in Impostazioni → Alloggiati Web\. Non è stato inviato nulla\./);
 });
 console.log(`PASS round92 apartment account (Phase 1): ${passes} checks — error 10 «Gestore di Appartamenti» recognised (not a row-count mismatch), marked once, retried once a day, one alert a day, plain IT/EN wording; flat list read-only and parsed`);

@@ -249,7 +249,7 @@ async function runAutofileTick(res, testCleanup, opts = {}) {
     props = await sbGet(
       'properties?alloggiati_autofile_mode=in.(dry_run,live)' +
       '&deleted_at=is.null' +
-      '&select=id,name,owner_id,alloggiati_autofile_mode,checkin_time,timezone,host_language,alloggiati_autofile_alerts'
+      '&select=id,name,owner_id,alloggiati_autofile_mode,checkin_time,timezone,host_language,alloggiati_autofile_alerts,alloggiati_apartment_id'
     );
   } catch (e) {
     console.error('[autofile_tick] property load failed:', e.message);
@@ -315,7 +315,7 @@ async function runAutofileTick(res, testCleanup, opts = {}) {
     if (otherIds.length > 0) {
       const others = await sbGet(
         `properties?id=in.(${encodeURIComponent(otherIds.map(id => `"${id}"`).join(','))})&deleted_at=is.null` +
-        '&select=id,name,owner_id,alloggiati_autofile_mode,checkin_time,timezone,host_language,alloggiati_autofile_alerts'
+        '&select=id,name,owner_id,alloggiati_autofile_mode,checkin_time,timezone,host_language,alloggiati_autofile_alerts,alloggiati_apartment_id'
       );
       for (const prop of others || []) {
         if (Date.now() - started > AUTOFILE_TICK_BUDGET_MS) break;
@@ -401,7 +401,8 @@ async function processPropertyAutofile(prop) {
   for (const row of candidates) {
     // Round 92: a guest refused for the account type is retried once a day,
     // not every ten minutes (the late-window rules below still apply).
-    if (row.autofile_last_error === 'apartment_manager_account' && row.autofile_last_attempt_at
+    // Phase 3: once a flat is chosen for the property they go out on the next run.
+    if (['apartment_manager_account', 'apartment_not_chosen'].includes(row.autofile_last_error) && !prop.alloggiati_apartment_id && row.autofile_last_attempt_at
       && now.getTime() - Date.parse(row.autofile_last_attempt_at) < APARTMENT_ACCOUNT_RETRY_MS
       && AllogRecords.autofileDueAt(row, { checkin_time: prop.checkin_time }, now) !== null) continue;
     const dueAt = AllogRecords.autofileDueAt(row, { checkin_time: prop.checkin_time }, now);
@@ -552,6 +553,37 @@ async function processPropertyAutofile(prop) {
 
   if (toFile.length === 0) return summary;
 
+  // Round 92 Phase 3 — an apartment-manager account sends per portal flat:
+  // each booking goes with the flat of its first guest (room flat, else the
+  // property's). A booking with no flat chosen is held and the host told; one
+  // flat per run (others go on the next ten-minute run).
+  let apartmentId = null;
+  try {
+    const apt = await loadApartmentContext(prop.id);
+    if (apt.apartments) {
+      const flatOfBooking = new Map();
+      for (const r of toFile) { const k = r.booking_code || r.id; if (!flatOfBooking.has(k)) flatOfBooking.set(k, apt.flatOf(r)); }
+      const flatOf = r => flatOfBooking.get(r.booking_code || r.id) || null;
+      const noFlat = toFile.filter(r => !flatOf(r));
+      if (noFlat.length) {
+        try {
+          await sbPatch(`checkins?id=in.(${encodeURIComponent(noFlat.map(r => `"${r.id}"`).join(','))})`,
+            { autofile_last_attempt_at: new Date().toISOString(), autofile_last_error: 'apartment_not_chosen' });
+        } catch (e) { console.warn('[autofile_tick] apartment_not_chosen stamp failed:', e.message); }
+        await maybeFireApartmentAccountAlert(prop);
+        summary.errors += noFlat.length;
+      }
+      const withFlat = toFile.filter(r => flatOf(r));
+      if (!withFlat.length) return summary;
+      apartmentId = flatOf(withFlat[0]);
+      toFile.splice(0, toFile.length, ...withFlat.filter(r => flatOf(r) === apartmentId));
+    }
+  } catch (e) {
+    console.warn('[autofile_tick]', prop.id, 'apartment context failed:', e.message);
+    summary.errors++;
+    return summary;
+  }
+
   // Build lines via the shared record builder. Any builder warning
   // means the Alloggiati portal would reject the line (unresolved
   // state code, missing comune, etc.) — don't claim or send; stamp
@@ -677,7 +709,7 @@ async function processPropertyAutofile(prop) {
   // timestamp so a daily digest (Phase 5) can summarise outcomes.
   if (isDry) {
     try {
-      const testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: okLines }, options));
+      const testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: okLines, apartmentId }, options));
       const rejected = !testOutcome.overall?.ok ? okLines.length : (testOutcome.perRow || []).filter(r => !r.ok).length;
       await logFiling({
         propertyId: prop.id, trigger: 'autofile_dry_run',
@@ -753,7 +785,7 @@ async function processPropertyAutofile(prop) {
   // SOAP Test → Send → deferred receipt. Same Round 44 safety order the host
   // manual send uses: refuse to Send if Test rejects any row.
   try {
-    let testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: batchLines }, options));
+    let testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: batchLines, apartmentId }, options));
     let anyRejected = !testOutcome.overall?.ok || (testOutcome.perRow || []).some(r => !r.ok);
     // Per-row rejections: release only the rejected rows' groups and Test the
     // remaining groups again. Send still happens only for a batch whose own
@@ -778,7 +810,7 @@ async function processPropertyAutofile(prop) {
         batchLines.length = 0; batchLines.push(...keptLines);
         batchCheckinIds.length = 0; batchCheckinIds.push(...keptIds);
         evidence.setRows(batchLines, batchCheckinIds.map(id=>[id]));
-        testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: batchLines }, options));
+        testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: batchLines, apartmentId }, options));
         anyRejected = !testOutcome.overall?.ok || (testOutcome.perRow || []).some(r => !r.ok);
       }
     }
@@ -830,7 +862,7 @@ async function processPropertyAutofile(prop) {
     return summary;
   }
   try {
-    sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: batchLines }, options));
+    sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: batchLines, apartmentId }, options));
   } catch (e) {
     if (e.sendUncertain) await pauseAutofileRows(prop.id, batchCheckinIds, 'send_result_uncertain');
     else await _releaseClaimAndStamp(batchCheckinIds, e.code || 'send_not_started');
@@ -1204,14 +1236,27 @@ async function maybeFireFailuresAlert(prop, bumped) {
 
 // Round 92 — one alert a day per property for an apartment-manager account.
 export const APARTMENT_ACCOUNT_RETRY_MS = 24 * 3600 * 1000;
+// Round 92 Phase 3 — the portal flat for each guest of an apartment-manager
+// account: the room's flat, else the property's. Structure accounts: none.
+export async function loadApartmentContext(propertyId, deps = {}) {
+  const get = deps.get || sbGet;
+  const enc = encodeURIComponent(propertyId);
+  const creds = await get(`host_alloggiati_credentials?property_id=eq.${enc}&select=account_kind&limit=1`);
+  if (!Array.isArray(creds) || !creds[0] || creds[0].account_kind !== 'apartments') return { apartments: false, flatOf: () => null };
+  const props = await get(`properties?id=eq.${enc}&select=alloggiati_apartment_id&limit=1`);
+  const rooms = await get(`property_rooms?property_id=eq.${enc}&deleted_at=is.null&select=id,alloggiati_apartment_id`);
+  const byRoom = new Map((Array.isArray(rooms) ? rooms : []).filter(r => r.alloggiati_apartment_id).map(r => [r.id, Number(r.alloggiati_apartment_id)]));
+  const def = Array.isArray(props) && props[0] && props[0].alloggiati_apartment_id ? Number(props[0].alloggiati_apartment_id) : null;
+  return { apartments: true, flatOf: row => (row && row.room_id && byRoom.get(row.room_id)) || def };
+}
 async function maybeFireApartmentAccountAlert(prop) {
   try {
     const today = _romeYmd(new Date());
     const alerts = (prop.alloggiati_autofile_alerts && typeof prop.alloggiati_autofile_alerts === 'object') ? prop.alloggiati_autofile_alerts : {};
     if (alerts.apartment_account === today) return;
     await _sendAutofileAlert(prop, 'apartment_account', {
-      en: `⚠ ${prop.name || 'Your property'}: the Alloggiati account is an apartment-manager account («Gestore di Appartamenti»), which WelcomeBnB cannot send with yet. Nothing was sent: file today's guests by hand on Alloggiati Web.`,
-      it: `⚠ ${prop.name || 'La tua struttura'}: l'account Alloggiati è un account «Gestore di Appartamenti», con cui WelcomeBnB non può ancora inviare. Non è stato inviato nulla: invia a mano gli ospiti di oggi su Alloggiati Web.`,
+      en: `⚠ ${prop.name || 'Your property'}: the Alloggiati account is an apartment-manager account («Gestore di Appartamenti»). Choose which portal flat this property is in Settings → Alloggiati Web; until then nothing is sent automatically.`,
+      it: `⚠ ${prop.name || 'La tua struttura'}: l'account Alloggiati è un account «Gestore di Appartamenti». Scegli quale appartamento del portale è questa struttura in Impostazioni → Alloggiati Web; finché non lo scegli non viene inviato nulla in automatico.`,
     });
     await sbPatch(`properties?id=eq.${encodeURIComponent(prop.id)}`, { alloggiati_autofile_alerts: { ...alerts, apartment_account: today } });
     prop.alloggiati_autofile_alerts = { ...alerts, apartment_account: today };
@@ -1723,9 +1768,18 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false, error: portalMsg, error_code: e.code || 'portal_error' });
     }
 
+    // Round 92 Phase 3: an apartment-manager account validates for the property's flat.
+    let validateApartmentId = null;
+    try {
+      const apt = await loadApartmentContext(propertyId);
+      if (apt.apartments) {
+        validateApartmentId = apt.flatOf({});
+        if (!validateApartmentId) return res.status(200).json({ ok: false, error: 'Choose the portal flat for this property in Settings → Alloggiati Web first.', error_code: 'apartment_not_chosen' });
+      }
+    } catch (e) { return res.status(200).json({ ok: false, error: 'Account details unavailable — try again.', error_code: 'apartment_context_unavailable' }); }
     let outcome;
     try {
-      outcome = await soapTest({ utente: creds.utente, token, rows: rowsIn });
+      outcome = await soapTest({ utente: creds.utente, token, rows: rowsIn, apartmentId: validateApartmentId });
     } catch (e) {
       const portalMsg = e.message || 'Alloggiati Test call failed';
       console.warn('[alloggiati] validate: Test failed:', e.code, portalMsg);
@@ -1798,13 +1852,14 @@ export default async function handler(req, res) {
     // Even though the client only sends what it built, defence in
     // depth: confirm every checkin_id actually belongs to this
     // property before we stamp them.
+    let manualApartmentId = null, manualFound = [];
     try {
       const idList = Array.from(new Set(checkinIdsFlat));
       // Cap the OR filter length to keep the URL sane; 200 rows *
       // guests fits well within PostgREST's limits.
       const inList = idList.map(x => `"${x}"`).join(',');
       const ownRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at,alloggiati_status,filed_at`,
+        `${SUPABASE_URL}/rest/v1/checkins?id=in.(${encodeURIComponent(inList)})&select=id,property_id,is_test,deleted_at,alloggiati_status,filed_at,room_id`,
         { headers: { ...supabaseAuthHeaders(SERVICE_KEY) } },
       );
       if (!ownRes.ok) throw new Error(`checkins lookup ${ownRes.status}`);
@@ -1815,6 +1870,7 @@ export default async function handler(req, res) {
       if (found.some(c => c.is_test !== false || c.deleted_at)) return res.status(400).json({ error: 'Test or deleted check-ins cannot be filed', error_code: 'test_checkin_excluded' });
       const alien = found.find(c => c.property_id !== propertyId);
       if (alien) return res.status(403).json({ error: 'A checkin does not belong to this property' });
+      manualFound = found; // Round 92 Phase 3: rooms → portal flat, after the reservation
       // Round 83 (audit, open since 30 Nov): never file a guest twice. The page
       // filters filed guests out, but the server must not rely on it — refuse the
       // whole batch before Test/Send if any check-in is already filed.
@@ -1858,6 +1914,20 @@ export default async function handler(req, res) {
     };
     try {
 
+    // ── Round 92 Phase 3 — an apartment-manager account sends for one portal
+    // flat. Checked after the reservation (released by the finally below).
+    try {
+      const apt = await loadApartmentContext(propertyId);
+      if (apt.apartments) {
+        const flats = new Set(manualFound.map(c => apt.flatOf(c)));
+        if (flats.has(null)) return res.status(400).json({ error: 'Choose the portal flat for this property in Settings → Alloggiati Web first — nothing was sent.', error_code: 'apartment_not_chosen' });
+        if (flats.size > 1) return res.status(400).json({ error: 'These guests belong to different portal flats: send them one flat at a time — nothing was sent.', error_code: 'mixed_apartments' });
+        manualApartmentId = [...flats][0];
+      }
+    } catch (e) {
+      console.warn('[alloggiati] send: apartment context failed:', e.message);
+      return res.status(503).json({ error: 'Account details unavailable — nothing was sent. Try again in a moment.', error_code: 'apartment_context_unavailable' });
+    }
 
     // ── Load and decrypt credentials, durably recording failure ──
     const evidence = createFilingEvidence({persist: logFiling, propertyId, trigger:'host', checkinIds:checkinIdsFlat, lines, rowIds:rowsIn.map(row=>row.checkin_ids), actor:owner.hostId});
@@ -1891,7 +1961,7 @@ export default async function handler(req, res) {
     // ── Test first — abort if any row would be rejected ──────────
     let testOutcome;
     try {
-      testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: lines }, options));
+      testOutcome = await evidence.run('test', options=>soapTest({ utente: creds.utente, token, rows: lines, apartmentId: manualApartmentId }, options));
     } catch (e) {
       const portalMsg = e.message || 'Alloggiati Test failed';
       console.warn('[alloggiati] send: Test failed:', e.code, portalMsg);
@@ -1921,7 +1991,7 @@ export default async function handler(req, res) {
     }
     let sendOutcome;
     try {
-      sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: lines }, options));
+      sendOutcome = await evidence.run('send', options=>soapSend({ utente: creds.utente, token, rows: lines, apartmentId: manualApartmentId }, options));
     } catch (e) {
       // Not uncertain = the request never reached the portal: release.
       if (!e.sendUncertain) await finishClaim('release');

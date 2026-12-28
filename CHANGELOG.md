@@ -2089,11 +2089,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 92 | Alloggiati «Gestore di Appartamenti» accounts are sent automatically | `PLAN_round92_alloggiati_apartment_manager.md` | pending — awaiting Daniele's confirmation |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 92 — Alloggiati «Gestore di Appartamenti» accounts are sent automatically**
+
+Daniele confirmed on 28 December 2026 («Confirm Round 92»). Specification: `PLAN_round92_alloggiati_apartment_manager.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Recognise and explain | in-progress — Claude | Error 10 recognised: no ten-minute retries, one clear code and alert, plain console text; read-only flat list parsed. |
+| 2 — Store the flat | pending | Migration (property and room flat number), Settings picker; Daniele's «ready» before `apply_migration`. |
+| 3 — Send with the apartment commands | pending | `GestioneAppartamenti_Test` / `_Send` with the flat number; structure accounts byte-identical. |
+| 4 — Real check and close | pending | One real Test, then the first real automatic send, watched; full suite, CI, deploy, live smoke. |
+
+### Previous round — Round 91 (closed, 23 December 2026)
 
 **Round 91 — A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013)**
 

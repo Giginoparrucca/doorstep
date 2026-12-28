@@ -8279,6 +8279,12 @@ function _renderAutofileRowChip(c, it) {
   if (['filed','correction'].includes(c.alloggiati_status)) return '';
   if (!mode || mode === 'off') return '';
   const err = c.autofile_last_error;
+  // Round 92: an apartment-manager Alloggiati account cannot send yet.
+  if (err === 'apartment_manager_account') {
+    const t = it ? 'Non inviabile: account «Gestore di Appartamenti» non ancora supportato — invia a mano su Alloggiati Web'
+                 : 'Not fileable: «Gestore di Appartamenti» account not supported yet — file by hand on Alloggiati Web';
+    return ` <span data-apartment-account style="display:inline-block;font-size:0.56rem;padding:1px 6px;background:rgba(176,57,57,0.12);color:#b03939;border-radius:8px;font-weight:500;letter-spacing:0.04em;margin-left:6px;vertical-align:middle;">⚠ ${t}</span>`;
+  }
   if (err === 'past_portal_window' || err === 'group_already_filed' || err === 'builder_warning' || err === 'group_member_invalid') {
     const label = it
       ? (err === 'past_portal_window' ? 'Non inviabile: finestra portale scaduta' : err === 'group_already_filed' ? 'Non inviabile: gruppo già inviato' : err === 'group_member_invalid' ? 'Non inviabile: un altro ospite del gruppo ha un dato da correggere' : 'Non inviabile: dato da correggere')
@@ -10276,6 +10282,8 @@ function _sendRefusalMessage(out, it) {
       : `A send for these guests is already in progress${rows}: wait for its result. Nothing new was sent.`;
     case 'send_uncertain': return it ? `Alcuni ospiti hanno un invio con esito da verificare${rows}: controlla sul portale Alloggiati e conferma («Risulta inviato» o «Non risulta») prima di inviare di nuovo. Non è stato inviato nulla.`
       : `Some guests have a send waiting for confirmation${rows}: check the Alloggiati portal and confirm («Shows as sent» or «Not there») before sending again. Nothing was sent.`;
+    case 'apartment_manager_account': return it ? 'L\'account Alloggiati è un account «Gestore di Appartamenti», con cui WelcomeBnB non può ancora inviare. Non è stato inviato nulla: invia gli ospiti a mano su Alloggiati Web.'
+      : 'The Alloggiati account is an apartment-manager account («Gestore di Appartamenti»), which WelcomeBnB cannot send with yet. Nothing was sent: file the guests by hand on Alloggiati Web.';
     case 'claim_unavailable': return it ? 'Non è stato possibile prenotare l\'invio: non è stato inviato nulla. Riprova tra poco.' : 'The send could not be reserved: nothing was sent. Try again shortly.';
     default: return null;
   }

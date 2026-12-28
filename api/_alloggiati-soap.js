@@ -110,6 +110,10 @@ const KNOWN_CODES = {
   104: 'wskey_missing',
 };
 
+export function isApartmentManagerError(r) {
+  return !!r && Number(r.erroreCod) === 10 && /gestore\s+di\s+appartamenti/i.test(`${r.erroreDet || ''} ${r.erroreDes || ''}`);
+}
+
 function interpretResult(xml, resultTag) {
   // GenerateToken has TokenInfo plus a sibling <result> status. Other
   // operations put their status in <OperationResult>; batch <result>
@@ -129,11 +133,16 @@ function interpretResult(xml, resultTag) {
   // portal said no" apart from "the portal said something we don't
   // understand".
   const shapeUnknown = !esito;
+  // Round 92: error 10 «Utente Gestore di Appartamenti, Utilizzare i metodi
+  // appropriati» — an apartment-manager account, which needs the
+  // GestioneAppartamenti_* commands (not the data's fault).
+  const apartmentAccount = !ok && isApartmentManagerError({ erroreCod, erroreDes, erroreDet });
   return {
     ok,
     code: shapeUnknown
       ? 'unrecognized_response'
-      : (ok ? 'ok' : (erroreCod === 0 ? 'portal_error' : KNOWN_CODES[erroreCod] || 'portal_error')),
+      : (ok ? 'ok' : apartmentAccount ? 'apartment_manager_account'
+        : (erroreCod === 0 ? 'portal_error' : KNOWN_CODES[erroreCod] || 'portal_error')),
     erroreCod,
     erroreDes,
     erroreDet,
@@ -326,6 +335,46 @@ export async function send({ utente, token, rows }, opts = {}) {
     },
     perRow,
   };
+}
+
+// Round 92 — Tabella «ListaAppartamenti»: the flats registered on an
+// apartment-manager account (read-only). The CSV layout is not documented in
+// the WSDL: rows by line, fields by «;»; the flat number is the first all-digit
+// field, the description the first other non-empty one. Returns
+// { apartments: [{ id, description, fields }], raw_rows }.
+export function parseApartmentList(csv) {
+  const rows = String(csv || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => l.split(';').map(f => f.trim()));
+  const apartments = [];
+  for (const fields of rows) {
+    const idField = fields.find(f => /^\d{1,9}$/.test(f));
+    if (!idField) continue; // header or unknown row
+    const description = fields.find(f => f && f !== idField) || '';
+    apartments.push({ id: Number(idField), description, fields });
+  }
+  return { apartments, raw_rows: rows.length };
+}
+export async function listaAppartamenti({ utente, token }, opts = {}) {
+  if (!utente || !token) throw new Error('listaAppartamenti: missing utente/token');
+  const body =
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">` +
+      `<soap:Body>` +
+        `<Tabella xmlns="${SOAP_NS}">` +
+          `<Utente>${xmlEscape(utente)}</Utente>` +
+          `<token>${xmlEscape(token)}</token>` +
+          `<tipo>ListaAppartamenti</tipo>` +
+        `</Tabella>` +
+      `</soap:Body>` +
+    `</soap:Envelope>`;
+  const xml = await postSoap({ soapAction: `${SOAP_NS}/Tabella`, body, timeoutMs: opts.timeoutMs || 15000, onResponse: opts.onResponse });
+  const overall = interpretResult(xml, 'TabellaResult');
+  if (!overall.ok) {
+    const err = new Error(overall.erroreDes || 'Alloggiati Tabella call failed');
+    err.code = overall.code || 'portal_error';
+    throw err;
+  }
+  return parseApartmentList(pickTag(xml, 'CSV'));
 }
 
 // Public — Ricevuta.

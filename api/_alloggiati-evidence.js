@@ -67,6 +67,11 @@ export function createFilingEvidence({ persist, propertyId, trigger, checkinIds,
     }
     if (stage === 'credentials') addSecrets([result?.utente,result?.password,result?.wskey]);
     if (stage === 'authentication') addSecrets([result?.token]);
+    if ((stage === 'test' || stage === 'send') && result?.overall?.code === 'apartment_manager_account') {
+      // Round 92: the portal refused the account type, not the rows.
+      await record(stage,'failure',{source:'portal_rejection',error_code:'apartment_manager_account',overall:result.overall,response_count:result?.perRow?.length ?? null,send_result_uncertain:false});
+      throw Object.assign(new Error('Alloggiati account is an apartment-manager account («Gestore di Appartamenti»); nothing was filed.'),{code:'apartment_manager_account',stage,sendUncertain:false});
+    }
     if (stage === 'test' || stage === 'send') {
       const countMatches = result?.perRow?.length === currentLines.length;
       const rejected = result?.overall?.ok !== true || !countMatches || result.perRow.some(row=>row.ok !== true);

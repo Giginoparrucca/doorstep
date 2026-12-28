@@ -398,6 +398,11 @@ async function processPropertyAutofile(prop) {
   const dueNow = [];
   const pastWindow = [];
   for (const row of candidates) {
+    // Round 92: a guest refused for the account type is retried once a day,
+    // not every ten minutes (the late-window rules below still apply).
+    if (row.autofile_last_error === 'apartment_manager_account' && row.autofile_last_attempt_at
+      && now.getTime() - Date.parse(row.autofile_last_attempt_at) < APARTMENT_ACCOUNT_RETRY_MS
+      && AllogRecords.autofileDueAt(row, { checkin_time: prop.checkin_time }, now) !== null) continue;
     const dueAt = AllogRecords.autofileDueAt(row, { checkin_time: prop.checkin_time }, now);
     if (dueAt === null) { pastWindow.push(row); continue; }
     if (dueAt.getTime() <= now.getTime()) dueNow.push(row);
@@ -789,6 +794,16 @@ async function processPropertyAutofile(prop) {
       return summary;
     }
   } catch (e) {
+    if (e.code === 'apartment_manager_account') {
+      // Round 92: not a transport fault and not the guests' data — the account
+      // type. Marked once, not retried every ten minutes, one alert a day.
+      await _releaseClaimAndStamp(batchCheckinIds, 'apartment_manager_account');
+      await maybeFireApartmentAccountAlert(prop);
+      await logFiling({ propertyId: prop.id, trigger: 'autofile', checkinIds: batchCheckinIds,
+        outcome: 'apartment_account_unsupported', errorCode: 'apartment_manager_account', errorDetail: evidence.redact(e.message) });
+      summary.errors += batchCheckinIds.length;
+      return summary;
+    }
     await _releaseClaimAndStamp(batchCheckinIds, 'test_transport_error');
     const bumped = await _bumpAttempts(batchCheckinIds, 'test_transport_error', e.message);
     await maybeFireFailuresAlert(prop, bumped);
@@ -1182,6 +1197,22 @@ async function maybeFireFailuresAlert(prop, bumped) {
   const crossed = bumped.filter(x => x && x.attempts === 3);
   if (crossed.length === 0) return;
   await _fireRowAlert(prop, crossed.map(x => x.id), 'failures');
+}
+
+// Round 92 — one alert a day per property for an apartment-manager account.
+export const APARTMENT_ACCOUNT_RETRY_MS = 24 * 3600 * 1000;
+async function maybeFireApartmentAccountAlert(prop) {
+  try {
+    const today = _romeYmd(new Date());
+    const alerts = (prop.alloggiati_autofile_alerts && typeof prop.alloggiati_autofile_alerts === 'object') ? prop.alloggiati_autofile_alerts : {};
+    if (alerts.apartment_account === today) return;
+    await _sendAutofileAlert(prop, 'apartment_account', {
+      en: `⚠ ${prop.name || 'Your property'}: the Alloggiati account is an apartment-manager account («Gestore di Appartamenti»), which WelcomeBnB cannot send with yet. Nothing was sent: file today's guests by hand on Alloggiati Web.`,
+      it: `⚠ ${prop.name || 'La tua struttura'}: l'account Alloggiati è un account «Gestore di Appartamenti», con cui WelcomeBnB non può ancora inviare. Non è stato inviato nulla: invia a mano gli ospiti di oggi su Alloggiati Web.`,
+    });
+    await sbPatch(`properties?id=eq.${encodeURIComponent(prop.id)}`, { alloggiati_autofile_alerts: { ...alerts, apartment_account: today } });
+    prop.alloggiati_autofile_alerts = { ...alerts, apartment_account: today };
+  } catch (e) { console.warn('[autofile_tick] apartment-account alert failed:', e.message); }
 }
 
 async function maybeFireRejectionAlert(prop, ids) {

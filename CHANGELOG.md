@@ -2089,11 +2089,23 @@ This focused admin Round runs alongside the preserved Round 63 pilot/provider ga
 
 | Round | Scope | Specification | Status |
 |---|---|---|---|
-| 92 | Alloggiati «Gestore di Appartamenti» accounts are sent automatically | `PLAN_round92_alloggiati_apartment_manager.md` | pending — awaiting Daniele's confirmation |
 
 Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate runs the whole suite, not only plan-listed tests.
 
 ### Current round — in-flight
+
+**Round 92 — Alloggiati «Gestore di Appartamenti» accounts are sent automatically**
+
+Daniele confirmed on 28 December 2026 («Confirm Round 92»). Specification: `PLAN_round92_alloggiati_apartment_manager.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Recognise and explain | implemented on `round92` — Claude | `api/_alloggiati-soap.js`: portal error 10 «Utente Gestore di Appartamenti» → `apartment_manager_account` (another error 10 stays `portal_error`); read-only `listaAppartamenti` (Tabella «ListaAppartamenti», tolerant CSV parse; layout to be confirmed on the real portal). `api/_alloggiati-evidence.js`: recorded as a portal rejection, never «row count does not match», nothing uncertain. `api/alloggiati.js`: guests marked `apartment_manager_account`, retried once a day instead of every ten minutes, not counted as transport failures, one alert a day (IT/EN). `host-console.html`: plain row chip and «Invia» message. New `round92-apartment-account` (5; fails on the previous code). Local `npm run test:all` **PASS 220 / FAIL 1 / SKIP 0** (named container-only `share-browser`). |
+| 2 — Store the flat | pending | Migration (property and room flat number), Settings picker; Daniele's «ready» before `apply_migration`. |
+| 3 — Send with the apartment commands | pending | `GestioneAppartamenti_Test` / `_Send` with the flat number; structure accounts byte-identical. |
+| 4 — Real check and close | pending | One real Test, then the first real automatic send, watched; full suite, CI, deploy, live smoke. |
+
+### Previous round — Round 91 (closed, 23 December 2026)
 
 **Round 91 — A new Booking.com reservation never takes over another booking's guest link (audit WBNB-Y013)**
 

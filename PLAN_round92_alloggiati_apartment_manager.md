@@ -1,6 +1,6 @@
 # Round 92 — Alloggiati «Gestore di Appartamenti» accounts are sent automatically
 
-**Pending Daniele's confirmation.** Written 28 December 2026 at Daniele's request («plan the apartment manager round»), after Villa Center's first automatic send failed.
+**Confirmed by Daniele on 28 December 2026** («Confirm Round 92»). Written 28 December 2026 at Daniele's request («plan the apartment manager round»), after Villa Center's first automatic send failed.
 
 ## Why
 

@@ -70,7 +70,7 @@ try{
  // Admins may read the connection status of any property (read-only metadata); every other action stays owner-only.
  const adminStatus=await dispatch('status');assert.equal(adminStatus.code,200);assert.equal(adminStatus.data.admin_view,true);
  assert.deepEqual(Object.keys(adminStatus.data).sort(),['admin_view','configured','last_error','updated_at','verified_at','wskey_expires_at']);
- for(const action of ['save','verify','validate','send','delete'])assert.equal((await dispatch(action)).code,403,action+' remains owner-only');
+ for(const action of ['save','verify','validate','send','delete','set_apartment'])assert.equal((await dispatch(action)).code,403,action+' remains owner-only');
  const ov=await dispatch('support_overview');assert.equal(ov.code,200);assert.deepEqual(ov.data,{connections:[]});
  const rdy=await dispatch('support_readiness');assert.equal(rdy.code,200);assert.equal(rdy.data.properties.length,1);assert.equal(rdy.data.properties[0].property_id,property);assert.equal(rdy.data.properties[0].ready,false);assert.equal(rdy.data.properties[0].total,5);
  assert.ok(!JSON.stringify(rdy.data).match(/utente|password|wskey|credentials_enc|surname|document/i),'readiness carries no credentials or guest data');

@@ -46,6 +46,7 @@ import {
   authenticationTest,
   test as soapTest,
   send as soapSend,
+  listaAppartamenti,
 } from './_alloggiati-soap.js';
 import { notifyHostAutofileAlert, sendHostEmail, hostAccountEmail } from './_notify-host.js';
 import { runNudgePass, readinessReport } from './_onboarding-nudges.js';
@@ -798,6 +799,8 @@ async function processPropertyAutofile(prop) {
       // Round 92: not a transport fault and not the guests' data — the account
       // type. Marked once, not retried every ten minutes, one alert a day.
       await _releaseClaimAndStamp(batchCheckinIds, 'apartment_manager_account');
+      try { await sbPatch(`host_alloggiati_credentials?property_id=eq.${encodeURIComponent(prop.id)}`, { account_kind: 'apartments' }); }
+      catch (err) { console.warn('[autofile_tick] account kind stamp failed:', err.message); }
       await maybeFireApartmentAccountAlert(prop);
       await logFiling({ propertyId: prop.id, trigger: 'autofile', checkinIds: batchCheckinIds,
         outcome: 'apartment_account_unsupported', errorCode: 'apartment_manager_account', errorDetail: evidence.redact(e.message) });
@@ -1404,10 +1407,28 @@ export default async function handler(req, res) {
     try {
       const rows = await sbGet(
         `host_alloggiati_credentials?property_id=eq.${encodeURIComponent(propertyId)}` +
-        `&select=verified_at,wskey_expires_at,last_error,updated_at&limit=1`
+        `&select=verified_at,wskey_expires_at,last_error,updated_at,account_kind,apartments,apartments_read_at&limit=1`
       );
       const row = Array.isArray(rows) && rows[0];
+      // Round 92: the chosen portal flat for the property and each room.
+      // Owners only: the admin view keeps reading connection metadata alone.
+      let apartmentId = null, rooms = [];
+      if (row?.account_kind === 'apartments' && !owner.admin) {
+        try {
+          const [p] = await sbGet(`properties?id=eq.${encodeURIComponent(propertyId)}&select=alloggiati_apartment_id&limit=1`);
+          apartmentId = p?.alloggiati_apartment_id ?? null;
+          rooms = await sbGet(`property_rooms?property_id=eq.${encodeURIComponent(propertyId)}&deleted_at=is.null&select=id,name,alloggiati_apartment_id&order=sort_order.asc`);
+        } catch (e) { console.warn('[alloggiati] status: apartment lookup failed:', e.message); }
+      }
+      const apartmentFields = owner.admin ? {} : {
+        account_kind:      row?.account_kind || null,
+        apartments:        Array.isArray(row?.apartments) ? row.apartments : [],
+        apartments_read_at: row?.apartments_read_at || null,
+        apartment_id:      apartmentId,
+        rooms:             Array.isArray(rooms) ? rooms : [],
+      };
       return res.status(200).json({
+        ...apartmentFields,
         configured:        !!row,
         verified_at:       row?.verified_at || null,
         wskey_expires_at:  row?.wskey_expires_at || null,
@@ -1553,6 +1574,22 @@ export default async function handler(req, res) {
       });
     }
 
+    // Round 92: read the account's flats (read-only). A list with flats means
+    // an apartment-manager account; an empty list, a structure account. Any
+    // other failure leaves the kind as it was.
+    let kindPatch = {};
+    try {
+      const list = await listaAppartamenti({ utente: creds.utente, token });
+      kindPatch = {
+        account_kind: list.apartments.length > 0 ? 'apartments' : 'structure',
+        apartments: list.apartments.map(a => ({ id: a.id, description: a.description })),
+        apartments_read_at: new Date().toISOString(),
+      };
+    } catch (e) {
+      if (e.code === 'apartment_manager_account') kindPatch = { account_kind: 'apartments' };
+      console.warn('[alloggiati] verify: flat list not read:', e.code || 'error');
+    }
+
     // Success — stamp the row and forget the token.
     const verifiedAt = new Date().toISOString();
     // Round 44 Phase 1 note — Alloggiati exposes the TOKEN expiry
@@ -1563,7 +1600,7 @@ export default async function handler(req, res) {
     try {
       await sbPatch(
         `host_alloggiati_credentials?property_id=eq.${encodeURIComponent(propertyId)}`,
-        { verified_at: verifiedAt, last_error: null },
+        { verified_at: verifiedAt, last_error: null, ...kindPatch },
       );
     } catch (e) {
       console.error('[alloggiati] verify: stamp failed:', e.message);
@@ -1581,7 +1618,40 @@ export default async function handler(req, res) {
       verified: true,
       verified_at: verifiedAt,
       token_expires_at: tokenExpires,
+      account_kind: kindPatch.account_kind || null,
+      apartments: kindPatch.apartments || null,
     });
+  }
+
+  if (action === 'set_apartment') {
+    // Round 92 Phase 2 — which portal flat this property (or one of its rooms)
+    // is. Owner only (like save/verify). Checked against the account's own
+    // list when one was read.
+    const raw = body.apartment_id;
+    const apartmentId = raw === null || raw === '' || raw === undefined ? null : Number(raw);
+    if (apartmentId !== null && !(Number.isInteger(apartmentId) && apartmentId > 0 && apartmentId < 1e9)) {
+      return res.status(400).json({ error: 'Invalid apartment number', error_code: 'invalid_apartment' });
+    }
+    const roomId = body.room_id ? String(body.room_id) : null;
+    try {
+      const [cred] = await sbGet(`host_alloggiati_credentials?property_id=eq.${encodeURIComponent(propertyId)}&select=account_kind,apartments&limit=1`);
+      if (!cred) return res.status(400).json({ error: 'No credentials saved for this property yet', error_code: 'no_credentials' });
+      const known = Array.isArray(cred.apartments) ? cred.apartments.map(a => Number(a.id)) : [];
+      if (apartmentId !== null && known.length > 0 && !known.includes(apartmentId)) {
+        return res.status(400).json({ error: 'This flat is not on the Alloggiati account', error_code: 'unknown_apartment' });
+      }
+      if (roomId) {
+        const rooms = await sbGet(`property_rooms?id=eq.${encodeURIComponent(roomId)}&property_id=eq.${encodeURIComponent(propertyId)}&deleted_at=is.null&select=id&limit=1`);
+        if (!Array.isArray(rooms) || !rooms.length) return res.status(404).json({ error: 'Room not found', error_code: 'room_not_found' });
+        await sbPatch(`property_rooms?id=eq.${encodeURIComponent(roomId)}&property_id=eq.${encodeURIComponent(propertyId)}`, { alloggiati_apartment_id: apartmentId });
+      } else {
+        await sbPatch(`properties?id=eq.${encodeURIComponent(propertyId)}`, { alloggiati_apartment_id: apartmentId });
+      }
+      return res.status(200).json({ ok: true, apartment_id: apartmentId, room_id: roomId });
+    } catch (e) {
+      console.error('[alloggiati] set_apartment failed:', e.message);
+      return res.status(500).json({ error: 'Save failed' });
+    }
   }
 
   if (action === 'validate') {

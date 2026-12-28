@@ -10305,6 +10305,51 @@ async function loadAlloggiatiCard() {
   renderAlloggiatiCard();
 }
 
+// Round 92 Phase 2 — «Gestore di Appartamenti» accounts: which portal flat
+// this property (and each room) is. Shown only for apartment-manager accounts.
+function renderAlloggiatiApartmentPicker(d, it) {
+  if (!d || d.account_kind !== 'apartments') return '';
+  const safe = _alloggiatiSafe;
+  const flats = Array.isArray(d.apartments) ? d.apartments : [];
+  const opts = sel => `<option value="">${safe(it ? '— scegli l\'appartamento —' : '— choose the flat —')}</option>` + flats.map(a =>
+    `<option value="${Number(a.id)}"${Number(sel) === Number(a.id) ? ' selected' : ''}>${safe(String(a.id))}${a.description ? ' · ' + safe(a.description) : ''}</option>`).join('');
+  const intro = it
+    ? 'Questo è un account «Gestore di Appartamenti»: ogni invio va fatto per un appartamento registrato sul portale Alloggiati. Scegli quale appartamento è questa struttura.'
+    : 'This is a «Gestore di Appartamenti» account: every send is made for a flat registered on the Alloggiati portal. Choose which flat this property is.';
+  const none = it
+    ? 'Nessun appartamento trovato sull\'account. Aggiungilo sul portale Alloggiati, poi premi «Verifica di nuovo».'
+    : 'No flats found on the account. Add it on the Alloggiati portal, then press «Verify again».';
+  const missing = !d.apartment_id
+    ? `<div data-apartment-missing style="margin-top:6px;font-size:0.78rem;color:#b03939;">${safe(it ? '⚠ Finché non scegli l\'appartamento, gli ospiti non possono essere inviati.' : '⚠ Until you choose the flat, guests cannot be sent.')}</div>` : '';
+  const rooms = (Array.isArray(d.rooms) ? d.rooms : []).map(r => `
+      <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:0.8rem;">
+        <span style="min-width:120px;">${safe(r.name || '')}</span>
+        <select data-apartment-room="${safe(r.id)}" onchange="setAlloggiatiApartment(this, this.dataset.apartmentRoom)" style="font-size:0.8rem;">
+          <option value="">${safe(it ? 'come la struttura' : 'same as the property')}</option>${flats.map(a => `<option value="${Number(a.id)}"${Number(r.alloggiati_apartment_id) === Number(a.id) ? ' selected' : ''}>${safe(String(a.id))}${a.description ? ' · ' + safe(a.description) : ''}</option>`).join('')}
+        </select>
+      </label>`).join('');
+  return `
+    <div data-apartment-picker style="margin-top:14px;padding:12px;border:1px solid var(--border, rgba(0,0,0,0.1));border-radius:8px;">
+      <div style="font-weight:600;font-size:0.86rem;">${safe(it ? 'Appartamento sul portale Alloggiati' : 'Flat on the Alloggiati portal')}</div>
+      <div style="font-size:0.78rem;color:var(--ink-soft);margin-top:4px;">${safe(intro)}</div>
+      ${flats.length ? `<select data-apartment-property onchange="setAlloggiatiApartment(this, null)" style="margin-top:8px;font-size:0.82rem;">${opts(d.apartment_id)}</select>${missing}${rooms ? `<div style="margin-top:10px;font-size:0.78rem;color:var(--ink-soft);">${safe(it ? 'Per stanza (facoltativo):' : 'Per room (optional):')}</div>${rooms}` : ''}`
+        : `<div style="margin-top:8px;font-size:0.8rem;color:#b03939;">${safe(none)}</div>`}
+      <div id="alloggiatiApartmentMsg" style="font-size:0.76rem;color:var(--ink-soft);min-height:1em;margin-top:6px;"></div>
+    </div>`;
+}
+async function setAlloggiatiApartment(sel, roomId) {
+  const it = hostLang === 'it';
+  const msg = document.getElementById('alloggiatiApartmentMsg');
+  const value = sel && sel.value ? Number(sel.value) : null;
+  try {
+    await _alloggiatiApi('set_apartment', { property_id: propertyId, apartment_id: value, room_id: roomId || null });
+    if (msg) msg.textContent = it ? '✓ Salvato' : '✓ Saved';
+    await loadAlloggiatiCard();
+  } catch (e) {
+    if (msg) msg.textContent = (it ? 'Salvataggio non riuscito: ' : 'Save failed: ') + (e && e.message ? e.message : '');
+  }
+}
+
 function renderAlloggiatiCard() {
   const body = document.getElementById('alloggiatiCardBody');
   if (!body) return;
@@ -10343,6 +10388,7 @@ function renderAlloggiatiCard() {
     // not re-ask. Timing rules are shown in plain language under the
     // radio so the host sees them before enabling.
     const autofileBlock = isVerified ? renderAutofilePanel() : '';
+    const apartmentBlock = renderAlloggiatiApartmentPicker(d, it);
     body.innerHTML = `
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;">
         <span style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#2f7a44;background:rgba(109,191,130,0.16);padding:3px 10px;border-radius:999px;">${safe(it ? 'Configurato' : 'Configured')}</span>
@@ -10355,6 +10401,7 @@ function renderAlloggiatiCard() {
         <button type="button" class="btn btn-secondary btn-sm" onclick="openAlloggiatiForm(true)">✏️ ${safe(it ? 'Aggiorna credenziali' : 'Update credentials')}</button>
         <button type="button" class="btn btn-secondary btn-sm" onclick="removeAlloggiatiCredentials()" style="color:var(--red);border-color:rgba(224,69,94,0.3);">${safe(it ? '🗑 Rimuovi' : '🗑 Remove')}</button>
       </div>
+      ${apartmentBlock}
       ${autofileBlock}`;
     return;
   }

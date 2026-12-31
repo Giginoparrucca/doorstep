@@ -9620,7 +9620,10 @@ async function syncCalendarsFromDashboard(btn) {
     const { data: { session } } = await sb.auth.getSession();
     const jwt = session?.access_token;
     if (!jwt) { toast(it ? 'Sessione scaduta — accedi di nuovo' : 'Not signed in'); return; }
-    const feeds = Array.isArray(draftFeeds) ? draftFeeds : (Array.isArray(propertyData?.ical_feeds) ? propertyData.ical_feeds : []);
+    // 31 Dec 2026 (reported by a host): this read an undefined name (a
+    // parameter of renderIcalFeeds), so every click failed before any request.
+    // The dashboard syncs the property's saved feeds.
+    const feeds = Array.isArray(propertyData?.ical_feeds) ? propertyData.ical_feeds : [];
     if (feeds.length === 0) {
       toast(it ? 'Nessun feed configurato — vai in Dettagli proprietà' : 'No iCal feeds — add one in Property details');
       return;

@@ -2104,6 +2104,19 @@ Standing rule added 2026-10-18 (AGENTS.md "Full regression"): every phase gate r
 
 ### Current round — in-flight
 
+**Round 93 — The free trial starts from the first guest check-in**
+
+Daniele confirmed on 31 December 2026 («Confirm Round 93. But make sure it doesn't clash with the referral icon»). Specification: `PLAN_round93_trial_from_first_checkin.md`.
+
+| Phase | Status | Where / test gate |
+|---|---|---|
+| 1 — Rule in the database | in-progress — Claude | Migration: first-check-in start, `trial_pending`, recalculation of the 19 trials (later date wins), referral rewards banked while not started; Daniele's «ready» before `apply_migration`. |
+| 2 — Host console line | pending | Permanent ⏳ trial line on the dashboard, separate from the 🎁 referral button. |
+| 3 — Admin | pending | List from the new rule; sign-up date only in «Gestisci». |
+| 4 — Close | pending | Read-only production check, full suite, CI, deploy, live smoke. |
+
+### Previous round — Round 92 (closed, 29 December 2026)
+
 **Round 92 — Alloggiati «Gestore di Appartamenti» accounts are sent automatically**
 
 Daniele confirmed on 28 December 2026 («Confirm Round 92»). Specification: `PLAN_round92_alloggiati_apartment_manager.md`.

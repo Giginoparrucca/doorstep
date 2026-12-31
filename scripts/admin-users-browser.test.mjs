@@ -97,7 +97,10 @@ try {
     assert.match(await text('c-g', '.u-main'), /^Gino Prospect\s*💬📞\s*Nessun account$/);
     assert.match(await text(A, '[data-plan]'), /^Prova · 22\/11 \(5 gg\)$/); assert.match(await text(B, '[data-plan]'), /^Pagato fino al 05\/06\/2027$/);
     assert.equal(await text(C, '[data-plan]'), 'Invitato'); assert.equal(await text('c-g', '[data-plan]'), 'Demo'); assert.equal(await text('c-l', '[data-plan]'), 'Perso');
-    assert.match(await text(C, '[data-reg]'), /invitato il 16\/11\/2026\s*senza password/);
+    // Round 93: the list shows the trial start; the sign-up date is in the host's details only.
+    assert.equal(await page.locator('[data-reg]').count(), 0, 'no sign-up column in the main list');
+    assert.equal(await row(C).locator('[data-trial-start]').count(), 1);
+    assert.match(await page.locator('thead').textContent(), /Prova dal/); assert.doesNotMatch(await page.locator('thead').textContent(), /Registrato/);
     assert.match(await text(A, '[data-days]'), /1\/7 · 1\/30/); assert.match(await text(A, '[data-checkins]'), /2/); assert.match(await text(A, '[data-activity-chip]'), /Attivo/);
     assert.match(await text(A, '[data-next]'), /16\/11\s*Chiamare per il rinnovo e chiedere/); assert.match(await text('c-g', '[data-next]'), /20\/11\s*Mandare la demo registrata/);
     assert.equal(await row(A).locator('[data-next] strong').evaluate(e => getComputedStyle(e).color), 'rgb(180, 35, 24)', 'overdue in red');

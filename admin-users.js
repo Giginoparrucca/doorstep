@@ -37,6 +37,8 @@
     const sub = r && r.billing && r.billing.subscription;
     if (p.state === 'prelaunch' && sub) {
       if (sub.status === 'free_forever') return ['Gratis a vita', 'grey', 2e5];
+      // Round 93: no guest check-in yet → the trial has not started.
+      if (sub.status === 'trialing' && !sub.trial_started_at && !sub.trial_ends_at) return ['Prova non iniziata', 'grey', 9e4];
       if (sub.status === 'active' && sub.paid_until) return [`Pagato fino al ${fmt(sub.paid_until)}`, 'green', 5e4 + daysFrom(sub.paid_until, now)];
       if (sub.trial_ends_at) {
         const d = daysFrom(sub.trial_ends_at, now);
@@ -46,6 +48,7 @@
     switch (p.state) {
       case 'prelaunch': return [r && r.status === 'invited' ? 'Prova dalla registrazione' : 'Prova non ancora creata', 'grey', 1e5];
       case 'trial': { const d = daysFrom(p.trial_ends_at, now); return [`Prova · ${fmtDm(p.trial_ends_at)} (${d <= 0 ? 'oggi' : d + ' gg'})`, d <= 7 ? 'red' : d <= 14 ? 'amber' : 'green', d]; }
+      case 'trial_pending': return ['Prova non iniziata', 'grey', 9e4];
       case 'grace': return [`Prova scaduta · periodo di grazia fino al ${fmt(p.grace_ends_at)}`, 'red', daysFrom(p.grace_ends_at, now)];
       case 'read_only': return [`Sola lettura dal ${fmt(p.since)}`, 'red', -1];
       case 'active': return [`Pagato fino al ${fmt(p.paid_until)}`, 'green', 5e4 + daysFrom(p.paid_until, now)];
@@ -218,12 +221,13 @@
   function kind(p, now) {
     if (!isAccount(p)) return 'lead';
     const k = p.contact && p.contact.account && p.contact.status && p.contact.status.kind;
-    if (k && k !== 'account') return k === 'read_only' ? 'expired' : k;
+    if (k && k !== 'account') return k === 'read_only' ? 'expired' : k === 'trial_pending' ? 'trial' : k;
     const st = p.user.plan && p.user.plan.state, sub = p.user.billing && p.user.billing.subscription;
     if (st === 'free' || (sub && sub.status === 'free_forever')) return 'free';
     if (st === 'active' || (sub && sub.status === 'active')) return 'paying';
     if (st === 'grace' || st === 'read_only') return 'expired';
-    if (st === 'trial') return 'trial';
+    if (st === 'trial' || st === 'trial_pending') return 'trial';
+    if (sub && sub.status === 'trialing' && !sub.trial_started_at && !sub.trial_ends_at) return 'trial'; // Round 93: not started yet
     if (sub && sub.trial_ends_at) return new Date(sub.trial_ends_at).getTime() > now ? 'trial' : 'expired';
     return 'other';
   }
@@ -258,7 +262,7 @@
     });
     const NONE = view.dir === 'asc' ? '￿' : '';
     const key = {
-      host: p => nameOf(p).toLowerCase(), registered: p => String((p.user && (p.user.registered_at || p.user.invited_at)) || (p.contact && p.contact.created_at) || ''),
+      host: p => nameOf(p).toLowerCase(), trialstart: p => String((p.user && p.user.billing && p.user.billing.subscription && p.user.billing.subscription.trial_started_at) || ''), registered: p => String((p.user && (p.user.registered_at || p.user.invited_at)) || (p.contact && p.contact.created_at) || ''),
       plan: p => stateCell(p, now)[2], last: p => String((p.user && p.user.last_active_at) || ''), days: p => p.user ? p.user.active_days_30 : -1,
       checkins: p => p.user ? p.user.checkins_30 : -1, activity: p => p.user ? ACTIVITY[p.user.activity][2] : 9,
       terms: p => p.user && p.user.terms ? String(p.user.terms.accepted_at) : '',
@@ -268,7 +272,7 @@
     return list.map((p, i) => ({ p, i })).sort((a, b) => { const x = key(a.p), y = key(b.p); return (x < y ? -1 : x > y ? 1 : a.i - b.i) * sign; }).map(x => x.p);
   }
 
-  const COLS = [['host', 'Contatto'], ['plan', 'Stato'], ['registered', 'Registrato'], ['last', 'Ultima attività'], ['days', 'Giorni attivi'], ['checkins', 'Check-in 30 gg'], ['activity', 'Attività'], ['terms', 'Condizioni'], ['next', 'Prossima azione']];
+  const COLS = [['host', 'Contatto'], ['plan', 'Stato'], ['trialstart', 'Prova dal'], ['last', 'Ultima attività'], ['days', 'Giorni attivi'], ['checkins', 'Check-in 30 gg'], ['activity', 'Attività'], ['terms', 'Condizioni'], ['next', 'Prossima azione']];
   // Shared with Ops → Hosts & Properties (admin-table-ui.js).
   const CSS = () => (root.AdminTableUI ? root.AdminTableUI.css : '');
 
@@ -290,7 +294,12 @@
       <button type="button" data-users-open="${esc(p.key)}" onclick="UsersAdmin.openPerson('${esc(p.key)}')" style="border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--warm, #1849A9);cursor:pointer;text-align:left;overflow-wrap:anywhere;"><span data-i18n-skip>${esc(nameOf(p))}</span></button>
       ${acts ? `<span class="u-icons">${acts}</span>` : ''}${u && u.is_admin ? chip('Admin', 'grey') : ''}${u && u.is_test ? chip('Test', 'grey') : ''}${c && c.referred_by_label ? `<span data-referred-chip style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.72rem;font-weight:600;background:${TONE.blue[0]};color:${TONE.blue[1]};white-space:nowrap;">Segnalato da <span data-i18n-skip>${esc(c.referred_by_label)}</span></span>` : ''}</div>
       ${subMail}${subProps}</div></td>`;
-    const reg = u ? (u.registered_at ? esc(fmt(u.registered_at)) : `<span style="color:var(--ink-soft);">invitato il ${esc(fmt(u.invited_at))}</span><div style="font-size:0.72rem;color:#B54708;">senza password</div>`) : none;
+    // Round 93: the list shows when the trial started (first guest check-in);
+    // the sign-up date is in the host's details only.
+    const subT = u && u.billing && u.billing.subscription;
+    const trialStart = !u ? none : subT && subT.status === 'free_forever' ? '<span style="color:var(--ink-soft);">gratis a vita</span>'
+      : subT && subT.trial_started_at ? esc(fmt(subT.trial_started_at))
+      : subT && subT.status === 'trialing' && !subT.trial_ends_at ? '<span style="color:var(--ink-soft);">non iniziata</span>' : none;
     let next = '';
     if (c && (c.next_action || c.next_action_due)) {
       const due = c.next_action_due, t = CAx ? CAx.today() : '';
@@ -299,7 +308,7 @@
     }
     return main
       + td('Stato', chip(stText, stTone, 'data-plan'))
-      + td('Registrato', reg, 'data-reg')
+      + td('Prova dal', trialStart, 'data-trial-start')
       + td('Ultima attività', u ? lastCell(u, now) : none, 'data-last' + (u ? '' : ' class="u-none"'))
       + td('Giorni attivi', u ? `${u.active_days_7}/7 · ${u.active_days_30}/30` : none, 'data-days' + (u ? '' : ' class="u-none"'))
       + td('Check-in 30 gg', u ? String(u.checkins_30) : none, 'data-checkins' + (u ? '' : ' class="u-none"'))
@@ -333,7 +342,7 @@
           ${tile('Condizioni accettate', s.terms_accepted, `${s.terms_pending} registrati devono ancora accettare`, 'data-tile="terms"')}
           ${tile('Prova in scadenza', s.trial_ending_7, `entro 7 gg · ${s.in_trial} in prova · ${s.trial_ended || 0} scadute · ${s.paying} paganti`, 'data-tile="trial"')}
         </div>
-        ${s.prelaunch ? '<p role="status" data-users-prelaunch style="font-size:0.78rem;color:var(--ink-soft);margin:0 0 8px;">La prova parte dalla registrazione. Prima del lancio le date sono solo indicative: nessun host vede avvisi o blocchi finché non premi «Lancia». Correggi la data di ognuno aprendo la sua scheda.</p>' : ''}
+        ${s.prelaunch ? '<p role="status" data-users-prelaunch style="font-size:0.78rem;color:var(--ink-soft);margin:0 0 8px;">La prova parte dal primo check-in di un ospite (la data di iscrizione è nella scheda di ogni host). Prima del lancio le date sono solo indicative: nessun host vede avvisi o blocchi finché non premi «Lancia». Correggi la data di ognuno aprendo la sua scheda.</p>' : ''}
         ${data.plan_error ? '<p role="status" style="font-size:0.78rem;color:#B54708;">Stato della prova non disponibile per alcuni utenti.</p>' : ''}
         ${ce ? `<p role="status" data-users-contacts-error style="font-size:0.78rem;color:#B54708;">Contatti non disponibili: ${esc(ce)}</p>` : ''}
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
@@ -388,7 +397,10 @@
     box.setAttribute('data-account-section', r.user_id);
     box.style.cssText = 'margin-top:16px;border-top:1px solid var(--border);padding-top:10px;';
     const terms = r.terms ? `<div style="font-size:0.8rem;margin:6px 0;"><span>Condizioni:</span> ${termsCell(r)}</div>` : `<div style="font-size:0.8rem;margin:6px 0;"><span>Condizioni:</span> ${termsCell(r)}</div>`;
+    // Round 93: the sign-up date lives here, not in the main list.
+    const signup = `<div data-account-signup style="font-size:0.8rem;margin:6px 0;"><span>Iscrizione:</span> ${r.registered_at ? esc(fmt(r.registered_at)) : r.invited_at ? `invitato il ${esc(fmt(r.invited_at))}, senza password` : '—'}</div>`;
     box.innerHTML = `<div style="font-weight:600;font-size:0.84rem;">Account</div>
+      ${signup}
       ${terms}
       ${r.email ? `<button type="button" data-users-deepdive onclick="ContactsAdmin.closeModal();UsersAdmin.openHost('${esc(r.email)}')" style="min-height:44px;padding:8px 12px;border:1px solid var(--border);background:var(--white);border-radius:8px;cursor:pointer;font:inherit;font-size:0.82rem;margin:4px 0 8px;">Approfondimento →</button>` : ''}
       ${r.billing && typeof root.renderBillingBox === 'function' ? root.renderBillingBox(r.billing, r.user_id) : '<p style="font-size:0.78rem;color:#B54708;margin:0;">Abbonamento non disponibile: aggiorna la pagina.</p>'}

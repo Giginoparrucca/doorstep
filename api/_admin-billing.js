@@ -47,6 +47,7 @@ export function billingChip(state) {
   switch (state.state) {
     case 'prelaunch': return 'Prima del lancio';
     case 'trial': return `Prova · ${state.days_left} gg`;
+    case 'trial_pending': return 'Prova non iniziata'; // Round 93: starts at the first guest check-in
     case 'grace': return `Grazia · ${state.grace_days_left} gg`;
     case 'read_only': return 'Sola lettura';
     case 'active': return `Pagato fino al ${fmtIt(lastDay(state.paid_until))}`;
@@ -69,13 +70,17 @@ export function renderSwitchToPaidEmail({ lang, dueYmd, priceEur = 60 }) {
 }
 
 // One-off launch email (runbook step 5), with that host's own date.
-export function renderLaunchEmail({ lang, lastFreeDay, priceEur = 60, consoleUrl = 'https://app.welcomebnb.it/host-console.html' }) {
+export function renderLaunchEmail({ lang, lastFreeDay, priceEur = 60, consoleUrl = 'https://app.welcomebnb.it/host-console.html', trialPending = false }) {
   const en = lang === 'en';
   const price = Number(priceEur).toLocaleString(en ? 'en-GB' : 'it-IT', { maximumFractionDigits: 2 });
   let date = '';
   if (lastFreeDay) { const [y, m, d] = lastFreeDay.split('-').map(Number); date = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString(en ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); }
   const subject = en ? 'New WelcomeBnB terms: sign in to accept them' : 'Nuove condizioni WelcomeBnB: accedi per firmarle';
-  const text = lastFreeDay
+  // Round 93: a trial not started yet (no guest check-in) is not «free for you».
+  const text = trialPending
+    ? (en ? `New WelcomeBnB terms: sign in to accept them. Your 30-day free trial starts with your first guest check-in; after that WelcomeBnB costs €${price}/year, VAT included.`
+          : `Nuove condizioni WelcomeBnB: accedi per firmarle. I tuoi 30 giorni di prova gratuita partono dal primo check-in di un ospite; poi WelcomeBnB costa ${price} € l'anno, IVA inclusa.`)
+    : lastFreeDay
     ? (en ? `New WelcomeBnB terms: sign in to accept them. You can keep using WelcomeBnB for free until ${date}; after that it costs €${price}/year, VAT included.`
           : `Nuove condizioni WelcomeBnB: accedi per firmarle. Puoi continuare a usare WelcomeBnB gratis fino al ${date}; poi costa ${price} € l'anno, IVA inclusa.`)
     : (en ? 'New WelcomeBnB terms: sign in to accept them. WelcomeBnB stays free for you.'
@@ -145,14 +150,14 @@ export async function handleBillingAction(action, body, { actor, deps, now = new
   if (action === 'billing_launch_emails') {
     const [settings] = await deps.get('billing_settings?id=eq.1&select=launch_at,annual_price_cents&limit=1');
     if (!settings || !settings.launch_at) return bad('not_launched', 409);
-    const subs = await deps.get('host_subscriptions?select=user_id,status,trial_ends_at,reminders_sent&order=user_id.asc&limit=1000');
+    const subs = await deps.get('host_subscriptions?select=user_id,status,trial_started_at,trial_ends_at,reminders_sent&order=user_id.asc&limit=1000');
     const results = [];
     for (const sub of subs) {
       if ((sub.reminders_sent || {}).launch) { results.push({ user_id: sub.user_id, outcome: 'already_sent' }); continue; }
       const to = await deps.userEmail(sub.user_id);
       if (!to) { results.push({ user_id: sub.user_id, outcome: 'no_email' }); continue; }
       const lang = (await deps.lang(sub.user_id)) === 'en' ? 'en' : 'it';
-      const msg = renderLaunchEmail({ lang, lastFreeDay: sub.status === 'free_forever' ? null : lastDay(sub.trial_ends_at), priceEur: (settings.annual_price_cents ?? 6000) / 100, consoleUrl: deps.consoleUrl });
+      const msg = renderLaunchEmail({ lang, trialPending: sub.status === 'trialing' && !sub.trial_ends_at && !sub.trial_started_at, lastFreeDay: sub.status === 'free_forever' ? null : lastDay(sub.trial_ends_at), priceEur: (settings.annual_price_cents ?? 6000) / 100, consoleUrl: deps.consoleUrl });
       if (body.dry !== false) { results.push({ user_id: sub.user_id, outcome: 'would_send', to, subject: msg.subject }); continue; }
       const claimed = await deps.patch(`host_subscriptions?user_id=eq.${enc(sub.user_id)}&reminders_sent->>launch=is.null`, { reminders_sent: { ...(sub.reminders_sent || {}), launch: now.toISOString() } });
       if (!Array.isArray(claimed) || claimed.length !== 1) { results.push({ user_id: sub.user_id, outcome: 'already_claimed' }); continue; }

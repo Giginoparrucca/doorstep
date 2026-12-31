@@ -46,6 +46,7 @@
   function badge(c) {
     const s = c.status || {};
     switch (s.kind) {
+      case 'trial_pending': return ['Prova non iniziata', 'grey'];
       case 'trial': return [s.days_left != null ? `Prova · ${s.days_left} gg` : 'Prova', s.days_left != null && s.days_left <= 7 ? 'amber' : 'green'];
       case 'paying': return ['Pagante', 'green'];
       case 'free': return [s.admin ? 'Admin' : 'Gratis a vita', 'grey'];

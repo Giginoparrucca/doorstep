@@ -7,6 +7,15 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — the dashboard «Sincronizza» button works again (Claude, 31 December 2026)
+
+**Reported by a host via Daniele** (the dashboard sync button failed on every property; the calendar page's button worked).
+
+- **Cause:** `syncCalendarsFromDashboard` in `host-console.html` read `draftFeeds`, which exists only as a parameter of `renderIcalFeeds`. Every click threw a ReferenceError before any request («Errore sync: … is not defined»). Present since at least 14 Dec 2026 (the file's history was rewritten then).
+- **Fix:** the dashboard button syncs the property's saved feeds (`propertyData.ical_feeds`), same request as the calendar page.
+- **Same report, investigated (production, read-only):** the «2 notti» stay (30/12 → 01/01) came from Booking.com's own feed: the reservation's UID was listed 30 → 01 on 30 Dec while a separate 31 → 01 entry vanished (Booking's iCal marks reservations and closed dates the same way and joins consecutive unavailable nights). The host's 6 guests, entered by hand on a copied property, were filed automatically on 30 Dec 23:31. The host now has three versions of the property (calendars only on the original): Daniele to advise consolidating.
+- **Tests:** new `dashboard-sync-button` (4: the real function sends one request and reports the result; no feeds; feed errors and refusals; no undeclared name). Fails on the previous code.
+
 ### Fix — one-night stays keep the 6-hour rule while waiting for a party; the host sees why (Claude, 28 December 2026)
 
 **Reported by Daniele** (screenshot: Villa Center VIL-QQSDPM showed «1 ospite mancante» with no visible declared count; «go ahead with all three fixes. I prefer that it sends automatically rather than me»).

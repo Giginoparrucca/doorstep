@@ -14,7 +14,7 @@ Newest entries at the top of each section.
 - **Cause:** `syncCalendarsFromDashboard` in `host-console.html` read `draftFeeds`, which exists only as a parameter of `renderIcalFeeds`. Every click threw a ReferenceError before any request («Errore sync: … is not defined»). Present since at least 14 Dec 2026 (the file's history was rewritten then).
 - **Fix:** the dashboard button syncs the property's saved feeds (`propertyData.ical_feeds`), same request as the calendar page.
 - **Same report, investigated (production, read-only):** the «2 notti» stay (30/12 → 01/01) came from Booking.com's own feed: the reservation's UID was listed 30 → 01 on 30 Dec while a separate 31 → 01 entry vanished (Booking's iCal marks reservations and closed dates the same way and joins consecutive unavailable nights). The host's 6 guests, entered by hand on a copied property, were filed automatically on 30 Dec 23:31. The host now has three versions of the property (calendars only on the original): Daniele to advise consolidating.
-- **Tests:** new `dashboard-sync-button` (4: the real function sends one request and reports the result; no feeds; feed errors and refusals; no undeclared name). Fails on the previous code.
+- **Tests:** new `dashboard-sync-button` (4: the real function sends one request and reports the result; no feeds; feed errors and refusals; no undeclared name). Fails on the previous code. Local `npm run test:all` **PASS 223 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
 
 ### Fix — one-night stays keep the 6-hour rule while waiting for a party; the host sees why (Claude, 28 December 2026)
 

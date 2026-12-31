@@ -1382,6 +1382,9 @@ tr:hover td { background: rgba(250,246,240,0.6); }
 
     <!-- ════════════ DASHBOARD ════════════ -->
     <div class="panel active" id="panel-dashboard">
+      <!-- Round 93 — permanent free-trial line (renderHostTrialLine). Dashboard only,
+           ⏳ icon: never the 🎁 header button or the referral banner slot. -->
+      <div id="hostTrialLine" role="status" data-trial-line style="display:none;margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--cream-2,#f5f1e8);border:1px solid var(--border,#d9e1ee);font-size:0.82rem;color:var(--ink,#1f2937);line-height:1.4;"></div>
       <div id="dashboardContent">
         <div role="status" data-h="dashboard_loading" style="display:flex;align-items:center;justify-content:center;padding:60px 20px;color:var(--ink-soft);font-size:0.78rem;">Loading dashboard…</div>
       </div>
@@ -5534,7 +5537,7 @@ function h(key) { return HT[hostLang][key] || HT['en'][key] || key; }
 function setHostLang(l) {
   hostLang = l;
   if (typeof renderHostTermsSettings === 'function') renderHostTermsSettings();
-  if (typeof renderHostBillingBanner === 'function') { renderHostBillingBanner(); renderHostBillingSettings(); }
+  if (typeof renderHostBillingBanner === 'function') { renderHostBillingBanner(); renderHostBillingSettings(); renderHostTrialLine(); }
   try { if (typeof entrySteps !== 'undefined') entrySteps.render(); } catch (_) {} // Round 78: labels follow the language
   try { if (window.HostReferral) window.HostReferral.setLang(l); } catch (_) {} // Round 84
   // Round 37.6 — persist the host's language on the current property so
@@ -16994,6 +16997,9 @@ function _showHostTermsWindow(status) {
 // The server and RLS enforce read-only on their own: this is the UI side.
 // ══════════════════════════════════════════════════════════════════════
 Object.assign(HT.en, {
+  trial_line_pending: '⏳ Your 30-day free trial starts with your first guest check-in',
+  trial_line_days: '⏳ Free trial: {n} days left (until {date})', trial_line_today: '⏳ Free trial: today is the last day',
+  trial_line_ended: '⏳ Your free trial ended on {date}',
   billing_banner_trial: 'Free trial: {n} days left', billing_banner_trial_last: 'Free trial: last day',
   billing_banner_grace: 'Trial ended: full access for {n} more days', billing_banner_ro: 'Read-only account: subscribe to make changes',
   billing_subscribe: 'Subscribe', billing_contact: 'Contact us', billing_download: 'Download my data', billing_continue: 'Continue', billing_logout: 'Sign out',
@@ -17012,6 +17018,9 @@ Object.assign(HT.en, {
   billing_state_ro: 'Read-only since {date}', billing_state_active: 'Subscription active until {date}', billing_state_free: 'Free use granted by WelcomeBnB',
 });
 Object.assign(HT.it, {
+  trial_line_pending: '⏳ I tuoi 30 giorni di prova gratuita partono dal primo check-in di un ospite',
+  trial_line_days: '⏳ Prova gratuita: ancora {n} giorni (fino al {date})', trial_line_today: '⏳ Prova gratuita: oggi è l\'ultimo giorno',
+  trial_line_ended: '⏳ La prova gratuita è terminata il {date}',
   billing_banner_trial: 'Prova gratuita: mancano {n} giorni', billing_banner_trial_last: 'Prova gratuita: ultimo giorno',
   billing_banner_grace: 'Prova terminata: accesso completo ancora per {n} giorni', billing_banner_ro: 'Account in sola lettura: abbonati per modificare',
   billing_subscribe: 'Abbonati', billing_contact: 'Contattaci', billing_download: 'Scarica i miei dati', billing_continue: 'Continua', billing_logout: 'Esci',
@@ -17056,15 +17065,35 @@ async function initHostBilling() {
   if (_isAdminView()) {
     // Round 89: the admin sees the host's banner and subscription card, locked;
     // never the paywall (it would cover the admin view itself).
-    renderHostBillingBanner(); renderHostBillingSettings();
+    renderHostBillingBanner(); renderHostBillingSettings(); renderHostTrialLine();
     adminLockControls(document.getElementById('hostBillingBanner')); adminLockControls(document.getElementById('hostBillingSettingsCard'));
     return;
   }
   _applyBillingReadOnly();
   renderHostBillingBanner();
+  renderHostTrialLine();
   renderHostBillingSettings();
   if (_hostAccess.state === 'grace' || _hostAccess.state === 'read_only') _showBillingPaywall();
   if (/^#abbonamento\b/.test(location.hash || '')) { try { await showPanel('settings'); document.getElementById('hostBillingSettingsCard')?.scrollIntoView({ block: 'start' }); } catch (_) {} }
+}
+// Round 93 — the permanent trial line on the dashboard (prelaunch too). Nothing
+// for free-for-life, paying or admin accounts (no «trial» object); hidden while
+// the billing banner already speaks about the trial (last week, grace, read-only).
+function renderHostTrialLine() {
+  const el = document.getElementById('hostTrialLine');
+  if (!el) return;
+  const a = _hostAccess, t = a && a.trial;
+  let text = '';
+  const bannerOn = a && (a.state === 'grace' || a.state === 'read_only' || (a.state === 'trial' && Number(a.days_left) <= 7));
+  if (t && !bannerOn) {
+    const fmt = d => new Date(d + 'T12:00:00Z').toLocaleDateString(hostLang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+    if (t.pending) text = h('trial_line_pending');
+    else if (Number(t.days_left) === 1) text = h('trial_line_today');
+    else if (Number(t.days_left) > 1) text = h('trial_line_days').replace('{n}', t.days_left).replace('{date}', fmt(t.last_free_day));
+    else if (t.last_free_day && a.state === 'prelaunch') text = h('trial_line_ended').replace('{date}', fmt(t.last_free_day));
+  }
+  el.textContent = text;
+  el.style.display = text ? '' : 'none';
 }
 function renderHostBillingBanner() {
   const el = document.getElementById('hostBillingBanner');

@@ -16,7 +16,7 @@ const fn = name => { let i = source.indexOf('function ' + name + '('); assert.ok
 const markup = ['notifCard', 'hostAccountEmailCard', 'hostBillingBanner', 'hostBillingSettingsCard'].map(id => { const e = doc.getElementById(id); assert.ok(e, id); return e.outerHTML; }).join('\n');
 const strings = {}; for (const m of source.matchAll(/\b(acct_email_[a-z_]+|billing_[a-z_]+):\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")/g)) (strings[m[1]] ||= []).push(Function('return ' + m[2])());
 const fns = ['_isAdminView', 'loadAdminHostState', 'adminLockControls', 'setConsoleReadOnly', 'initNotifCard', '_notifCurrentUid', 'renderNotifCard', '_notifDefaults', '_notifEsc', 'renderAccountEmailCard',
-  'initHostBilling', 'renderHostBillingBanner', 'renderHostBillingSettings', '_billingEl', '_billingLastDay', '_billingPrice', '_billingPayBox', '_billingContacts', '_billingReadOnly'].map(fn).join('\n');
+  'initHostBilling', 'renderHostBillingBanner', 'renderHostTrialLine', 'renderHostBillingSettings', '_billingEl', '_billingLastDay', '_billingPrice', '_billingPayBox', '_billingContacts', '_billingReadOnly'].map(fn).join('\n');
 const OWNER = { property_id: 'p-1', owner_id: 'owner-1', access: { state: 'trial', days_left: 3, price_eur: 60, trial_ends_at: '2026-12-20T23:00:00Z' },
   notifications: { settings: { notify_scope: 'escalated', push_enabled: true, telegram_enabled: false, email_mode: 'fallback', notify_email: null, throttle_minutes: 10 }, devices: [{ id: 'd1', device_label: 'iPhone di Claudia', created_at: '2026-11-01T10:00:00Z', last_success_at: '2026-12-16T10:00:00Z' }] },
   account: { email: 'claudia@example.invalid', new_email: null } };

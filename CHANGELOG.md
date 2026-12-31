@@ -15,6 +15,7 @@ Newest entries at the top of each section.
 - **Fix:** the dashboard button syncs the property's saved feeds (`propertyData.ical_feeds`), same request as the calendar page.
 - **Same report, investigated (production, read-only):** the «2 notti» stay (30/12 → 01/01) came from Booking.com's own feed: the reservation's UID was listed 30 → 01 on 30 Dec while a separate 31 → 01 entry vanished (Booking's iCal marks reservations and closed dates the same way and joins consecutive unavailable nights). The host's 6 guests, entered by hand on a copied property, were filed automatically on 30 Dec 23:31. The host now has three versions of the property (calendars only on the original): Daniele to advise consolidating.
 - **Tests:** new `dashboard-sync-button` (4: the real function sends one request and reports the result; no feeds; feed errors and refusals; no undeclared name). Fails on the previous code. Local `npm run test:all` **PASS 223 / FAIL 1 / SKIP 0** (named container-only `share-browser`).
+- **Shipped:** CI `regression` **PASS 224 / FAIL 0 / SKIP 0**; PR #408 merged as `980a1ac`; Vercel production deployment success (01:11 UTC); production `host-console.html` serves the fix; `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
 ### Fix — one-night stays keep the 6-hour rule while waiting for a party; the host sees why (Claude, 28 December 2026)
 

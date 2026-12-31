@@ -1164,7 +1164,8 @@ const HostHealthHints = { upcoming: 'Nudge guest / tell host.' };
 // events come with the host-health payload (p.billing).
 const BILLING_EVENT_LABEL = { trial_started: 'Prova iniziata', trial_extended: 'Prova estesa', trial_end_set: 'Data di pagamento fissata', trial_shortened: 'Prova accorciata',
   free_forever_on: 'Gratis a vita: sì', free_forever_off: 'Gratis a vita: no', marked_paid: 'Segnato pagato', expired: 'Prova scaduta', read_only: 'Sola lettura', reminder_sent: 'Promemoria inviato',
-  login_email_changed: 'Email di accesso cambiata', login_email_change_admin: 'Cambio email in assistenza' };
+  login_email_changed: 'Email di accesso cambiata', login_email_change_admin: 'Cambio email in assistenza',
+  trial_recalculated: 'Prova ricalcolata dal primo check-in', referral_reward_applied: 'Mesi referral aggiunti' };
 function billingYmd(offsetDays = 0) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + offsetDays * 86400000)); }
 function billingLastDay(iso) { return iso ? new Date(new Date(iso).getTime() - 1).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '—'; }
 function billingChipHtml(b) {
@@ -1205,7 +1206,11 @@ function renderBillingBox(b, uid) {
   const inp = 'padding:4px 6px;border:1px solid var(--border);border-radius:4px;font:inherit;font-size:0.76rem;max-width:100%;box-sizing:border-box;';
   const btn = 'padding:4px 10px;background:var(--cream-2);border:1px solid var(--border);border-radius:4px;font-size:0.74rem;cursor:pointer;';
   const row = (title, inner) => `<div style="border-top:1px solid var(--border);padding:8px 0;"><div style="font-weight:600;font-size:0.78rem;margin-bottom:4px;">${title}</div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${inner}</div></div>`;
-  const details = [sub.trial_ends_at ? 'prova fino al ' + billingLastDay(sub.trial_ends_at) : '', sub.paid_until ? 'pagato fino al ' + billingLastDay(sub.paid_until) : '', sub.free_forever_reason ? 'gratis: ' + sub.free_forever_reason : ''].filter(Boolean).join(' · ');
+  // Round 93: the trial starts at the first guest check-in; until then «non iniziata».
+  const pendingTrial = sub.status === 'trialing' && !sub.trial_started_at && !sub.trial_ends_at;
+  const details = [pendingTrial ? 'prova non iniziata: parte dal primo check-in' : '',
+    sub.status === 'trialing' && sub.trial_started_at ? 'prova dal ' + new Date(sub.trial_started_at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '',
+    sub.trial_ends_at ? 'prova fino al ' + billingLastDay(sub.trial_ends_at) : '', sub.paid_until ? 'pagato fino al ' + billingLastDay(sub.paid_until) : '', sub.free_forever_reason ? 'gratis: ' + sub.free_forever_reason : ''].filter(Boolean).join(' · ');
   const events = (b.events || []).map(e => `<li>${escapeHtml(new Date(e.created_at).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }))} · ${escapeHtml(BILLING_EVENT_LABEL[e.action] || e.action)} · ${escapeHtml(e.actor)}${e.reason ? ' · ' + escapeHtml(e.reason) : ''}</li>`).join('');
   const isFree = st.state === 'free' && st.reason === 'free_forever';
   return `<section data-billing-box="${u}" aria-label="Abbonamento" style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;box-shadow:var(--shadow);font-size:0.8rem;margin-bottom:18px;">
@@ -1285,7 +1290,8 @@ function renderLaunchControls(s) {
       // right after the launch: warn and point to «Gestisci».
       const endsBy = hh.trial_ends_at ? new Date(hh.trial_ends_at).getTime() : null;
       const early = hh.subscription_status === 'trialing' && endsBy !== null && endsBy < new Date(launchPlan.launch_at).getTime() + 7 * 86400000;
-      const note = hh.subscription_status === 'free_forever' ? 'gratis a vita' : hh.trial_ends_at ? `prova fino al ${billingLastDay(hh.trial_ends_at)}` : 'ha già un abbonamento';
+      const note = hh.subscription_status === 'free_forever' ? 'gratis a vita' : hh.trial_ends_at ? `prova fino al ${billingLastDay(hh.trial_ends_at)}`
+        : hh.subscription_status === 'trialing' ? 'prova non iniziata (parte dal primo check-in)' : 'ha già un abbonamento';
       return `<tr data-launch-existing="${u}"${early ? ' data-launch-early' : ''}><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)}${refm}</td><td colspan="2" style="color:${early ? 'var(--red)' : 'var(--ink-soft)'};">${escapeHtml(note)}${early ? ' · ⚠ scade prima di lancio + 7 giorni: al lancio sarà in sola lettura. Cambia la data con «Gestisci» in Utenti.' : ' · non cambia'}</td></tr>`;
     }
     return `<tr data-launch-host="${u}"><td style="overflow-wrap:anywhere;">${escapeHtml(hh.email)} <span style="color:var(--ink-soft);">(${hh.properties} strutt.${hh.all_test ? ', solo test' : ''})</span>${refm}</td>

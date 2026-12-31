@@ -79,6 +79,9 @@ export function contactStatus(c, billing, now = Date.now()) {
   if (st && st.state === 'active') return { kind: 'paying', until: st.paid_until || null };
   if (sub && sub.status === 'active' && sub.paid_until && new Date(sub.paid_until).getTime() > now) return { kind: 'paying', until: sub.paid_until };
   if (st && st.state === 'trial') return { kind: 'trial', days_left: st.days_left ?? (st.trial_ends_at ? days(st.trial_ends_at) : null) };
+  // Round 93: no guest check-in yet → the trial has not started (after the
+  // live state, which wins; before the launch the stored row decides).
+  if ((st && st.state === 'trial_pending') || (sub && sub.status === 'trialing' && !sub.trial_started_at && !sub.trial_ends_at)) return { kind: 'trial_pending' };
   if (sub && sub.trial_ends_at) { const d = days(sub.trial_ends_at); return d > 0 ? { kind: 'trial', days_left: d } : { kind: 'expired' }; }
   return { kind: 'account' };
 }

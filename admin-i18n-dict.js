@@ -35,6 +35,12 @@ window.ADMIN_I18N_DICT = [
   ['Trial from registration', 'Prova dalla registrazione'], ['Trial not created yet', 'Prova non ancora creata'], ['Trial ended {d}', 'Prova scaduta il {d}'],
   ['The trial starts at registration. Before the launch the dates are only indicative: no host sees warnings or blocks until you press «Lancia». Correct each date with «Manage».',
    'La prova parte dalla registrazione. Prima del lancio le date sono solo indicative: nessun host vede avvisi o blocchi finché non premi «Lancia». Correggi la data di ognuno con «Gestisci».'],
+  // Round 93 — trial from the first guest check-in.
+  ['Trial from', 'Prova dal'], ['Trial not started', 'Prova non iniziata'], ['not started', 'non iniziata'], ['Signed up:', 'Iscrizione:'],
+  ['trial not started: begins at the first check-in', 'prova non iniziata: parte dal primo check-in'], ['trial not started (begins at the first check-in)', 'prova non iniziata (parte dal primo check-in)'],
+  ['Trial recalculated from the first check-in', 'Prova ricalcolata dal primo check-in'], ['trial since {d}', 'prova dal {d}'],
+  ['The trial starts at the first guest check-in (the sign-up date is in the record of each host). Before the launch the dates are only indicative: no host sees warnings or blocks until you press «Lancia». Correct each date by opening the record of the host.',
+   'La prova parte dal primo check-in di un ospite (la data di iscrizione è nella scheda di ogni host). Prima del lancio le date sono solo indicative: nessun host vede avvisi o blocchi finché non premi «Lancia». Correggi la data di ognuno aprendo la sua scheda.'],
   ['free for life', 'gratis a vita'], ['trial until {d}', 'prova fino al {d}'], ['already has a subscription', 'ha già un abbonamento'], ['unchanged', 'non cambia'],
   ['⚠ ends before launch + 7 days', '⚠ scade prima di lancio + 7 giorni'],
   ['it will be read-only at launch. Change the date with «Manage» in Users.', 'al lancio sarà in sola lettura. Cambia la data con «Gestisci» in Utenti.'],

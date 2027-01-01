@@ -7,6 +7,15 @@ Newest entries at the top of each section.
 
 > **Multi-model handoff (Claude ↔ GPT):** before starting a phase, change `pending` to `in-progress — <model>` and commit. Each implementation phase must pass its specified tests before the next starts. After merge, use `shipped — PR #N — <model>` only when the phase specification is fully covered. Commit prefix: `Round R Phase N · `. Label partial deliveries explicitly; a completed plan is not an operational environment. GPT or Claude performs all authorized technical work; involve Daniele only for a strictly necessary action the agent cannot perform.
 
+### Fix — a Booking.com stay dropped from the feed for one sync is restored, and its arrival never moves later (Claude, 1 January 2027)
+
+**Reported by Daniele** (Casa dolce casa: guests arriving today shown as arriving tomorrow; «Repair and fix quickly»).
+
+- **Investigation (production, read-only):** NOE-HFFEDP (Booking, 1–5 Jan, since 10 Nov) was cancelled by the 04:00 sync because Booking's feed did not list it; at 09:38 Booking listed it again under a new UID from 2 Jan (on the arrival day Booking lists a stay from tomorrow). With the original cancelled, the rotation merge had no candidate and created CAS-4HLGZH 2–5 Jan. No check-ins yet; the guests' link pointed at the cancelled code.
+- **Repair (production data, approved by Daniele):** in one transaction, CAS-4HLGZH retired (UID `retired-duplicate:…`, cancelled, soft-deleted; guarded: no check-ins) and NOE-HFFEDP active again with the current Booking UID and its 1 Jan arrival.
+- **Fix (`api/ical-sync.js` `mergeBookingRollingUIDs`):** (1) with no active candidate, a Booking reservation the sync cancelled in the last 48 h, whose stay has started or starts by tomorrow and which fits the rotation, is restored instead of creating a new booking; (2) an event whose UID is already stored never moves a started or starting stay's arrival later (a start trimmed to tomorrow keeps the stored date; a real change beyond tomorrow still passes).
+- **Tests:** `round91-booking-rotation` 11 (+3: the Casa dolce casa sequence; never restored for old cancellations, future stays or non-rotation dates; same-UID arrival kept); the new checks fail on the previous code.
+
 ### Fix — the dashboard «Sincronizza» button works again (Claude, 31 December 2026)
 
 **Reported by a host via Daniele** (the dashboard sync button failed on every property; the calendar page's button worked).

@@ -75,14 +75,20 @@ if (PGlite) {
   const S_NEW = await ck('S_NEW', { arr: monthStart(11), dep: monthStart(11), filed: ago(0, 11).toISOString() });
   // Tax: arrival in year Y-6 (deleted, receipt older than 5 years) vs Y-5 (kept).
   const T_OLD = await ck('T_OLD', { arr: `${Y - 6}-12-30`, dep: `${Y - 6}-12-31`, filed: `${Y - 6}-12-30T12:00:00Z`, receipt: 'r/t-old.pdf' });
-  const T_NEW = await ck('T_NEW', { arr: `${Y - 5}-01-02`, dep: `${Y - 5}-01-03`, filed: `${Y - 5}-01-02T12:00:00Z`, receipt: 'r/t-new.pdf' });
+  // 1 Jan 2027: on the first days of January no date of Y-5 is 5 years old yet, so
+  // the receipt is filed 5 years + 1 day ago at the latest (the case stays «arrival
+  // in Y-5, receipt past 5 years» on every day of the year).
+  const T_NEW = await ck('T_NEW', { arr: `${Y - 5}-01-02`, dep: `${Y - 5}-01-03`, filed: new Date(Math.min(Date.parse(`${Y - 5}-01-02T12:00:00Z`), ago(5, 0, 1).getTime())).toISOString(), receipt: 'r/t-new.pdf' });
   // Filed late: the stay is past the tax period but the receipt is not 5 years old → row kept.
   const T_LATE = await ck('T_LATE', { arr: `${Y - 6}-12-30`, dep: `${Y - 6}-12-31`, filed: ago(4, 11).toISOString(), receipt: 'r/t-late.pdf' });
   // Invoice rows: 10 years from the stay.
   const I_OLD = await ck('I_OLD', { arr: ymd(ago(10, 0, 3)), dep: ymd(ago(10, 0, 2)), filed: ago(10, 0, 3).toISOString(), inv: true });
   const I_NEW = await ck('I_NEW', { arr: ymd(ago(9, 11)), dep: ymd(ago(9, 11)), filed: ago(9, 11).toISOString(), inv: true });
   // Receipts: filed 5 years + 1 day ago vs 5 years − 1 day.
-  const R_OLD = await ck('R_OLD', { arr: ymd(ago(5, 0, 2)), dep: ymd(ago(5, 0, 1)), filed: ago(5, 0, 1).toISOString(), receipt: 'r/old.pdf' });
+  // 1 Jan 2027: the stay stays inside tax year Y-5 on every day (early January
+  // would otherwise push it into Y-6 and turn it into a tax deletion too).
+  const rOldArr = ymd(ago(5, 0, 2)) < `${Y - 5}-01-01` ? `${Y - 5}-01-01` : ymd(ago(5, 0, 2));
+  const R_OLD = await ck('R_OLD', { arr: rOldArr, dep: ymd(new Date(Date.parse(rOldArr + 'T12:00:00Z') + 86400000)), filed: ago(5, 0, 1).toISOString(), receipt: 'r/old.pdf' });
   const R_NEW = await ck('R_NEW', { arr: ymd(ago(4, 11, 29)), dep: ymd(ago(4, 11, 28)), filed: ago(4, 11, 28).toISOString(), receipt: 'r/new.pdf' });
   await db.query(`insert into public.alloggiati_filing_log(property_id, run_at, receipt_path) values ($1, $2, 'r/log-old.pdf'), ($1, $3, null)`, [P, ago(5, 0, 1).toISOString(), ago(4, 11).toISOString()]);
   // Reservations: contacts 12 months, records 10 years.

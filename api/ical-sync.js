@@ -737,6 +737,27 @@ export async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bear
     }
   }
 
+  // Pass 1b (1 Jan 2027, Casa dolce casa) — same UID, start trimmed forward:
+  // on the arrival day Booking lists a stay from tomorrow. An event whose UID
+  // is already stored never moves a started (or starting) stay's real arrival
+  // later; the stored check-in date is kept.
+  const tomorrow = (() => { const t = new Date(today + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); })();
+  try {
+    const resUids = incoming.filter(r => r.entry_type === 'reservation' && r.uid).map(r => r.uid);
+    if (resUids.length) {
+      const inList = resUids.map(u => `"${String(u).replace(/"/g, '')}"`).join(',');
+      const res = await pgrestGET('ota_reservations?'
+        + `property_id=eq.${encodeURIComponent(propertyId)}&platform=eq.booking&status=eq.active&deleted_at=is.null`
+        + `&uid=in.(${encodeURIComponent(inList)})&select=uid,checkin_date`, apikey, bearer);
+      const stored = res.ok ? await res.json() : [];
+      const byUid = new Map((Array.isArray(stored) ? stored : []).map(x => [x.uid, x.checkin_date]));
+      for (const r of incoming) {
+        const was = byUid.get(r.uid);
+        if (r.entry_type === 'reservation' && was && r.checkin_date > was && r.checkin_date <= tomorrow) r.checkin_date = was;
+      }
+    }
+  } catch (_) { /* keep the feed dates */ }
+
   // Pass 2 — merge rolling UIDs. For each reservation-shaped event,
   // look for an existing active row (any UID) with the same platform
   // + checkout_date + entry_type. If found, PATCH its uid/summary/raw
@@ -779,6 +800,26 @@ export async function mergeBookingRollingUIDs(propertyId, incoming, apikey, bear
     } catch (_) { matchList = []; }
     // Round 91: only candidates that really look like this event's earlier UID.
     matchList = (Array.isArray(matchList) ? matchList : []).filter(m => isRotationOf(m, r, feedUids, today));
+    // 1 Jan 2027 (Casa dolce casa): Booking dropped a stay from the feed for one
+    // sync (the sweep cancelled it) and listed it again under a new UID, from
+    // tomorrow. With no active candidate, a Booking reservation the sync
+    // cancelled in the last 48 h, whose stay has started or starts by tomorrow,
+    // and which fits the rotation, is restored instead of creating a new booking.
+    if (matchList.length === 0) {
+      try {
+        const since = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+        const feedKeyFilter2 = r.raw?.welcomebnb_feed_key ? `&raw->>welcomebnb_feed_key=eq.${encodeURIComponent(r.raw.welcomebnb_feed_key)}` : '';
+        const res2 = await pgrestGET('ota_reservations?'
+          + `property_id=eq.${encodeURIComponent(propertyId)}&platform=eq.booking`
+          + (r.room_id ? `&room_id=eq.${encodeURIComponent(r.room_id)}` : '&room_id=is.null') + feedKeyFilter2
+          + `&entry_type=eq.reservation&status=eq.cancelled&is_test=eq.false&deleted_at=is.null&covered_by_reservation_id=is.null`
+          + `&checkout_date=eq.${encodeURIComponent(r.checkout_date)}&uid=neq.${encodeURIComponent(r.uid)}`
+          + `&updated_at=gte.${encodeURIComponent(since)}&checkin_date=lte.${encodeURIComponent(tomorrow)}`
+          + `&select=id,uid,checkin_date`, apikey, bearer);
+        const revived = res2.ok ? await res2.json() : [];
+        matchList = (Array.isArray(revived) ? revived : []).filter(m => isRotationOf(m, r, feedUids, today));
+      } catch (_) { matchList = []; }
+    }
     // No existing match — treat as a genuinely new reservation.
     if (matchList.length === 0) { keptRows.push(r); continue; }
     // Round 60 Phase 3a — ambiguous same-room candidates aren't evidence

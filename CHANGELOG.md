@@ -16,6 +16,7 @@ Newest entries at the top of each section.
 - **Fix (`api/ical-sync.js` `mergeBookingRollingUIDs`):** (1) with no active candidate, a Booking reservation the sync cancelled in the last 48 h, whose stay has started or starts by tomorrow and which fits the rotation, is restored instead of creating a new booking; (2) an event whose UID is already stored never moves a started or starting stay's arrival later (a start trimmed to tomorrow keeps the stored date; a real change beyond tomorrow still passes).
 - **Tests:** `round91-booking-rotation` 11 (+3: the Casa dolce casa sequence; never restored for old cancellations, future stays or non-rotation dates; same-UID arrival kept); the new checks fail on the previous code.
 - **Full suite:** the local run **PASS 225 / FAIL 2 / SKIP 0**: named container-only `share-browser`, and `round76-retention-purges`, which failed on main too on **1 January** (a test date trap, not a product bug: fixtures «5 years + 1 day ago» crossed into tax year Y-6, and no date of Y-5 is 5 years old yet). Fixed in the test: the «receipt past 5 years» stay always arrives in Y-5 and the January tax case is always filed over 5 years ago; passes today, fails on main. The whole suite runs again as the PR's required `regression` check.
+- **Shipped:** CI `regression` **PASS 227 / FAIL 0 / SKIP 0**; PR #412 merged as `b4baf63`; Vercel production deployment success (11:02 UTC); `npm run test:live` **PASS 5 / FAIL 0 / SKIP 5**.
 
 ### Fix — the dashboard «Sincronizza» button works again (Claude, 31 December 2026)
 
